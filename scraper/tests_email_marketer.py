@@ -87,3 +87,23 @@ class EmailMarketerTests(TestCase):
         self.assertEqual(sum(p['sent'] for p in r.context['series']), 1)
         self.assertEqual(len(r.context['series']), 24)        # hourly buckets for one day
         self.assertEqual(self.client.get('/route/')['Location'], '/email/dashboard/')
+
+    def test_short_name_and_city(self):
+        from .models import lead_city, lead_short_name
+        self.assertEqual(lead_short_name('Appslure WebSolutions | Mobile App Development Company in Delhi'), 'Appslure WebSolutions')
+        self.assertEqual(lead_short_name('Binarysoft Technologies (We bring IT)'), 'Binarysoft Technologies')
+        self.assertEqual(lead_short_name('Design-Pods'), 'Design-Pods')            # hyphen inside a word is kept
+        self.assertEqual(lead_city('Sector 12, Gurugram, Haryana 122001'), 'Gurugram')
+        self.assertEqual(lead_city('Civil Lines, Lucknow, Uttar Pradesh 226001, India'), 'Lucknow')
+        self.assertEqual(lead_city(''), '')
+
+    def test_chatnest_seed_is_idempotent(self):
+        from django.core.management import call_command
+        call_command('seed_chatnest_templates', verbosity=0)
+        call_command('seed_chatnest_templates', verbosity=0)
+        self.assertEqual(EmailTemplate.objects.filter(name__startswith='CN').count(), 11)
+        self.assertEqual(EmailSequence.objects.filter(name__startswith='TheChatNest').count(), 1)
+        tpl = EmailTemplate.objects.get(name='CN 1 · Intro — Software & IT')
+        subject, body = tpl.render(self.fresh)
+        self.assertEqual(subject, 'Where do your API keys end up, Fresh Co?')
+        self.assertNotIn('{{', body)

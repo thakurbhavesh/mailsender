@@ -1,6 +1,42 @@
 from django.db import models
 from django.conf import settings
 from django.utils import timezone
+import re
+
+
+def lead_short_name(name):
+    """'MLM Software Co in Delhi | Best MLM ...' -> 'MLM Software Co in Delhi'. Scraped names carry SEO tails."""
+    name = (name or '').strip()
+    short = re.split(r'\s[|\-–—:]\s|\s?\||\(|,', name)[0].strip() or name
+    if len(short) > 40:
+        short = short[:40].rsplit(' ', 1)[0]
+    return short
+
+
+def lead_city(address):
+    """Pick the city out of an Indian Maps address: '..., Lucknow, Uttar Pradesh 226010, India' -> 'Lucknow'."""
+    parts = [p.strip() for p in (address or '').split(',') if p.strip()]
+    while parts and parts[-1].lower() in ('india', 'in'):
+        parts.pop()
+    if not parts:
+        return ''
+    if any(ch.isdigit() for ch in parts[-1]) and len(parts) > 1:
+        return re.sub(r'\d', '', parts[-2]).strip()
+    return re.sub(r'\d', '', parts[-1]).strip()
+
+
+def lead_context(place):
+    """Merge fields every template understands."""
+    return {
+        'name': place.name or 'there',
+        'short_name': lead_short_name(place.name) or 'there',
+        'category': place.category or 'business',
+        'address': place.address or '',
+        'phone': place.phone or '',
+        'website': place.website or '',
+        'city': lead_city(place.address),
+        'rating': place.rating or '',
+    }
 
 
 class ScrapeJob(models.Model):
@@ -223,15 +259,7 @@ class EmailTemplate(models.Model):
 
     def render(self, place):
         """Render template with placeholders from a Place instance."""
-        ctx = {
-            'name': place.name or 'there',
-            'category': place.category or 'business',
-            'address': place.address or '',
-            'phone': place.phone or '',
-            'website': place.website or '',
-            'city': (place.address or '').split(',')[-1].strip() if place.address else '',
-            'rating': place.rating or '',
-        }
+        ctx = lead_context(place)
         subject = self.subject
         body = self.body_html
         for k, v in ctx.items():
@@ -412,7 +440,7 @@ class SocialTemplate(models.Model):
     name = models.CharField(max_length=120)
     platform = models.CharField(max_length=20, blank=True, default='',
                                 help_text='Leave blank to use on any network')
-    body = models.TextField(help_text='Supports {{name}}, {{category}}, {{city}}, {{website}}')
+    body = models.TextField(help_text='Supports {{name}}, {{short_name}}, {{category}}, {{city}}, {{website}}')
     times_used = models.IntegerField(default=0)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -425,20 +453,7 @@ class SocialTemplate(models.Model):
 
     def render(self, place):
         """Fill the merge fields for one lead."""
-        city = ''
-        if place.address:
-            parts = [p.strip() for p in place.address.split(',') if p.strip()]
-            # Last part is usually the pin code or country; the one before it
-            # is the city more often than not.
-            city = parts[-2] if len(parts) > 1 else parts[-1]
-        values = {
-            'name': place.name,
-            'category': place.category or 'business',
-            'city': city,
-            'website': place.website,
-            'phone': place.phone,
-            'rating': place.rating,
-        }
+        values = lead_context(place)
         out = self.body
         for key, val in values.items():
             out = out.replace('{{%s}}' % key, str(val or ''))

@@ -8,6 +8,7 @@ from django.core.paginator import Paginator
 from django.db.models import Count, Q, Max
 
 from .categories import category_options, apply_category
+from .models import lead_context
 from .models import EmailAccount, EmailTemplate, EmailLog, Place, CategoryGroup, SequenceStep
 from .email_service import (
     send_one, send_test_email, send_bulk_async,
@@ -118,6 +119,16 @@ def template_list(request):
 
 
 _TEMPLATE_ICONS = [
+    (('software', ' it'), '💻'),
+    (('agenc', 'design'), '🎨'),
+    (('education', 'school', 'college'), '🎓'),
+    (('finance', 'legal'), '🔒'),
+    (('cost', 'price', 'pricing'), '💰'),
+    ((' ai ',), '🤖'),
+    (('welcome', 'trial'), '🎉'),
+    (('opened',), '👀'),
+    (('last note', 'break'), '👋'),
+    (('intro',), '🚀'),
     (('re-engage', 'reengage', 'win back', 'revive'), '📨'),
     (('demo',), '💻'),
     (('partner', 'collab'), '🤝'),
@@ -131,7 +142,7 @@ _TEMPLATE_ICONS = [
 
 
 def _template_icon(name):
-    n = (name or '').lower()
+    n = ' ' + (name or '').lower() + ' '
     for words, icon in _TEMPLATE_ICONS:
         if any(w in n for w in words):
             return icon
@@ -237,10 +248,7 @@ def send_single(request):
             from .email_service import deliver
             subject = custom_subject or template.subject
             body = custom_body or template.body_html
-            for k, v in {'name': place.name, 'category': place.category,
-                          'address': place.address, 'phone': place.phone,
-                          'website': place.website, 'rating': place.rating,
-                          'city': (place.address or '').split(',')[-1].strip()}.items():
+            for k, v in lead_context(place).items():
                 subject = subject.replace('{{' + k + '}}', str(v or ''))
                 body = body.replace('{{' + k + '}}', str(v or ''))
             # deliver() handles suppression, tracking, the unsubscribe link,

@@ -57,7 +57,7 @@
             <label class="ui-label" for="fBody">Email body (HTML) *</label>
             <div class="ui-codes" style="margin-bottom:8px;padding:8px 10px;">
                 <span style="font-size:12px;">Insert:</span>
-                {% verbatim %}<button type="button" class="code" data-ph="{{name}}">{{name}}</button><button type="button" class="code" data-ph="{{category}}">{{category}}</button><button type="button" class="code" data-ph="{{city}}">{{city}}</button><button type="button" class="code" data-ph="{{address}}">{{address}}</button><button type="button" class="code" data-ph="{{phone}}">{{phone}}</button><button type="button" class="code" data-ph="{{website}}">{{website}}</button><button type="button" class="code" data-ph="{{rating}}">{{rating}}</button>{% endverbatim %}
+                {% verbatim %}<button type="button" class="code" data-ph="{{short_name}}" title="Clean business name, without SEO tails">{{short_name}}</button><button type="button" class="code" data-ph="{{name}}" title="Full name as scraped">{{name}}</button><button type="button" class="code" data-ph="{{category}}">{{category}}</button><button type="button" class="code" data-ph="{{city}}">{{city}}</button><button type="button" class="code" data-ph="{{address}}">{{address}}</button><button type="button" class="code" data-ph="{{phone}}">{{phone}}</button><button type="button" class="code" data-ph="{{website}}">{{website}}</button><button type="button" class="code" data-ph="{{rating}}">{{rating}}</button>{% endverbatim %}
             </div>
             <textarea class="ui-input tf-code" id="fBody" name="body_html" required spellcheck="false" placeholder="&lt;p&gt;Hi {&#123;name}},&lt;/p&gt;">{{ tpl.body_html|default:'' }}</textarea>
             <p class="ui-hint">Tip: keep subjects under 50 characters, add one clear call to action, and avoid words like "free" or "urgent".</p>
@@ -86,7 +86,7 @@
 
 <script>
 (() => {
-    const sample = { name: 'Acme Industries', category: 'Manufacturing', city: 'Mumbai', address: '123 Industrial Park, Mumbai',
+    const sample = { name: 'Acme Industries | Best Steel Supplier in Mumbai', short_name: 'Acme Industries', category: 'Manufacturing', city: 'Mumbai', address: '123 Industrial Park, Mumbai',
                      phone: '+91 98765 43210', website: 'https://acme.example.com', rating: '4.5' };
     const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const fill = (t, html) => t.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k) => k in sample ? (html ? esc(sample[k]) : sample[k]) : m);
