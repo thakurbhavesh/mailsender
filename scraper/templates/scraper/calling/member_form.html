@@ -62,6 +62,7 @@
             <select name="role" style="width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:14px;font-family:inherit;background:var(--input-bg);color:var(--text);">
                 <option value="caller" {% if member and member.role == 'caller' %}selected{% endif %}>📞 Caller</option>
                 <option value="manager" {% if member and member.role == 'manager' %}selected{% endif %}>👔 Manager</option>
+                <option value="email_marketer" {% if member and member.role == 'email_marketer' %}selected{% endif %}>✉️ Email Marketer</option>
                 <option value="admin" {% if member and member.role == 'admin' %}selected{% endif %}>👑 Admin</option>
             </select>
         </div>

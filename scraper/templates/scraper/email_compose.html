@@ -54,7 +54,7 @@
                         <option disabled>No active accounts</option>
                     {% endfor %}
                 </select>
-                {% if not accounts %}<a href="{% url 'email_account_new' %}" class="btn btn-primary btn-sm" style="margin-top:8px;">+ Add Account</a>{% endif %}
+                {% if not accounts and not IS_EMAIL_MARKETER %}<a href="{% url 'email_account_new' %}" class="btn btn-primary btn-sm" style="margin-top:8px;">+ Add Account</a>{% endif %}
             </div>
 
             <div class="card" style="background:linear-gradient(135deg,#10b981,#059669);color:white;border:none;">

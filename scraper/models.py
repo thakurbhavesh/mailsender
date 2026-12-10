@@ -640,6 +640,7 @@ class CallerProfile(models.Model):
         ('admin', 'Admin'),
         ('manager', 'Manager'),
         ('caller', 'Caller'),
+        ('email_marketer', 'Email Marketer'),
     ]
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='caller_profile')
@@ -677,6 +678,10 @@ class CallerProfile(models.Model):
     @property
     def is_caller(self):
         return self.role == 'caller' and not self.user.is_superuser
+
+    @property
+    def is_email_marketer(self):
+        return self.role == 'email_marketer' and not self.user.is_superuser
 
 
 class Attendance(models.Model):

@@ -7,7 +7,7 @@
 <div class="card" style="background:#fef2f2;border-color:#fca5a5;margin-bottom:18px;">
     <h2 style="color:#991b1b;">⚠️ No Email Account Configured</h2>
     <p style="color:#991b1b;font-size:14px;">Set up Gmail SMTP first.</p>
-    <a href="{% url 'email_account_new' %}" class="btn btn-primary" style="margin-top:10px;">+ Add Gmail Account</a>
+    {% if IS_EMAIL_MARKETER %}<p style="color:#991b1b;font-size:13px;">Ask an admin to connect a sending account.</p>{% else %}<a href="{% url 'email_account_new' %}" class="btn btn-primary" style="margin-top:10px;">+ Add Gmail Account</a>{% endif %}
 </div>
 {% endif %}
 
@@ -83,7 +83,7 @@
                         <option value="{{ t.id }}" data-subject="{{ t.subject }}" data-body="{{ t.body_html|escape }}">{{ t.name }}</option>
                     {% endfor %}
                 </select>
-                <a href="{% url 'email_template_new' %}" class="link" style="font-size:13px;display:inline-block;margin-top:6px;">+ Create new template</a>
+                {% if not IS_EMAIL_MARKETER %}<a href="{% url 'email_template_new' %}" class="link" style="font-size:13px;display:inline-block;margin-top:6px;">+ Create new template</a>{% endif %}
             </div>
 
             <div class="card" style="margin-bottom:14px;">

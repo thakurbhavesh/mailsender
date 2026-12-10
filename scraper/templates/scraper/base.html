@@ -773,11 +773,11 @@
 <div class="layout">
     <aside class="sidebar" id="sbNav">
         <!-- Top user card -->
-        <div class="brand" onclick="window.location='/admin/'">
+        <div class="brand" {% if not IS_EMAIL_MARKETER %}onclick="window.location='/admin/'"{% endif %}>
             <div class="brand-logo">{{ user.username|first|upper|default:'🎯' }}</div>
             <div class="brand-info">
                 <div class="brand-text">{{ user.username|default:'LeadHunt' }}</div>
-                <span class="brand-sub">{% if user.is_superuser %}Super Admin{% elif user.is_staff %}Staff{% else %}{{ user.email|default:'Member' }}{% endif %}</span>
+                <span class="brand-sub">{% if user.is_superuser %}Super Admin{% elif user.is_staff %}Staff{% elif IS_EMAIL_MARKETER %}Email Marketer{% else %}{{ user.email|default:'Member' }}{% endif %}</span>
             </div>
             <span class="brand-chev">
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -797,6 +797,16 @@
         </div>
         <div class="sb-empty" id="sbEmpty">Nothing matches that.<br>Try a shorter word.</div>
         <!-- ━━━━━━ MAIN NAV — daily work first, setup last ━━━━━━ -->
+        {% if IS_EMAIL_MARKETER %}
+        <nav class="nav">
+            <a href="{% url 'compose_bulk' %}" class="sb-item {% if 'compose' in request.resolver_match.url_name %}active{% endif %}">
+                <span class="ico">✉️</span> Leads &amp; Send
+            </a>
+            <a href="{% url 'email_history' %}" class="sb-item {% if 'history' in request.resolver_match.url_name or 'log' in request.resolver_match.url_name %}active{% endif %}">
+                <span class="ico">📨</span> Email History
+            </a>
+        </nav>
+        {% else %}
         <nav class="nav">
             <a href="{% url 'dashboard' %}" class="sb-item {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
                 <span class="ico">🏠</span> Dashboard
@@ -890,6 +900,7 @@
                 <span class="ico">🤖</span> AI Assistant
             </a>
         </nav>
+        {% endif %}
 
         {% if user.is_staff %}
         <div class="nav-divider"></div>
@@ -918,9 +929,11 @@
                 <span class="ico">🔔</span> Notifications
                 <span class="nav-badge" id="sbNotifBadge" style="display:none;">0</span>
             </a>
+            {% if not IS_EMAIL_MARKETER %}
             <a href="{% url 'features' %}" class="{% if request.resolver_match.url_name == 'features' %}active{% endif %}">
                 <span class="ico">🎁</span> Features
             </a>
+            {% endif %}
             <form method="post" action="{% url 'logout' %}" style="margin:0;">
                 {% csrf_token %}
                 <button type="submit" class="nav-toggle nav-danger" style="cursor:pointer;">

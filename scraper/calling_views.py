@@ -36,6 +36,8 @@ def role_router(request):
         return redirect('dashboard')          # admin → main LeadHunt dashboard
     if role == 'manager':
         return redirect('admin_monitor')      # manager → live monitor of their team
+    if role == 'email_marketer' and profile.is_active:
+        return redirect('compose_bulk')       # email marketer → lead list + send
     if role == 'caller' and (not profile or profile.is_active):
         return redirect('caller_dashboard')   # caller → caller workspace
     messages.error(request, 'Your account is not active. Contact admin.')

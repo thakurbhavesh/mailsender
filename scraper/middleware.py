@@ -1,4 +1,7 @@
 """Login-required + role-based access middleware."""
+import re
+
+from django.contrib.auth import logout
 from django.shortcuts import redirect
 from django.urls import reverse
 
@@ -31,6 +34,25 @@ CALLER_ALLOWED_PREFIXES = (
     '/meet/',
 )
 
+# Email marketers see the lead list and send mail — nothing else.
+# Exact paths (regex) so SMTP accounts, template editing and suppressions stay admin-only.
+EMAIL_MARKETER_ALLOWED = [re.compile(p) for p in (
+    r'^/email/compose/$',
+    r'^/email/compose/bulk/$',
+    r'^/email/send/$',
+    r'^/email/send/bulk/$',
+    r'^/email/history/$',
+    r'^/email/history/\d+/$',
+    r'^/email/\d+/tracking/$',
+    r'^/email/templates/\d+/preview/$',
+    r'^/route/$',
+    r'^/logout/',
+    r'^/static/',
+    r'^/media/',
+    r'^/favicon',
+    r'^/notifications/',
+)]
+
 # Caller-only paths — admins should NOT land here (auto-redirect to admin dashboard)
 CALLER_ONLY_PREFIXES = (
     '/calling/',
@@ -58,6 +80,7 @@ class LoginRequiredMiddleware:
         is_admin = user.is_superuser or role == 'admin'
         is_manager = role == 'manager'
         is_caller = (role == 'caller' and not user.is_superuser)
+        is_email_marketer = (role == 'email_marketer' and not user.is_superuser)
 
         # === Admin / Manager hitting caller-only routes ===
         # Don't redirect — let them view (admins can supervise) — but no auto-bounce
@@ -66,6 +89,15 @@ class LoginRequiredMiddleware:
         # Manager can still view caller workspace.
         if is_admin and path == '/calling/':
             return redirect('dashboard')
+
+        # === Email marketer: lead list + sending only ===
+        if is_email_marketer:
+            if not profile.is_active:
+                logout(request)
+                return redirect('login')
+            if not any(p.match(path) for p in EMAIL_MARKETER_ALLOWED):
+                return redirect('compose_bulk')
+            return self.get_response(request)
 
         # === Caller hitting admin routes ===
         if is_caller:

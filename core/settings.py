@@ -71,6 +71,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'scraper.context_processors.feature_flags',
+                'scraper.context_processors.user_role',
             ],
         },
     },
