@@ -2,58 +2,24 @@
 from .models import GeminiSetting, AIGenerationLog
 
 
-# Curated list of Gemini models with FREE tier limits (as of 2026)
-# Source: https://ai.google.dev/gemini-api/docs/rate-limits
+# Models offered in AI Settings. Google retires model versions for new keys
+# (gemini-2.5-flash started returning 404 in Dec 2026), so the "-latest"
+# aliases are the default: they move to the newest version on their own.
+# Free-tier limits change per account and model; see aistudio.google.com.
+DEFAULT_MODEL = 'gemini-flash-lite-latest'
 GEMINI_MODELS = [
-    {
-        'id': 'gemini-2.5-flash',
-        'name': 'Gemini 2.5 Flash',
-        'desc': 'Best-in-class reasoning + speed. Recommended.',
-        'free_rpm': 10, 'free_tpm': 250000, 'free_rpd': 250,
-        'context': '1M tokens', 'badge': 'Recommended',
-    },
-    {
-        'id': 'gemini-2.5-pro',
-        'name': 'Gemini 2.5 Pro',
-        'desc': 'Highest quality, slower. For complex tasks.',
-        'free_rpm': 5, 'free_tpm': 250000, 'free_rpd': 100,
-        'context': '1M tokens', 'badge': 'Pro',
-    },
-    {
-        'id': 'gemini-2.5-flash-lite',
-        'name': 'Gemini 2.5 Flash Lite',
-        'desc': 'Faster, cheaper, slightly less capable.',
-        'free_rpm': 15, 'free_tpm': 250000, 'free_rpd': 1000,
-        'context': '1M tokens', 'badge': 'Fast',
-    },
-    {
-        'id': 'gemini-2.0-flash',
-        'name': 'Gemini 2.0 Flash',
-        'desc': 'Stable, fast, multimodal.',
-        'free_rpm': 15, 'free_tpm': 1000000, 'free_rpd': 200,
-        'context': '1M tokens', 'badge': 'Stable',
-    },
-    {
-        'id': 'gemini-2.0-flash-lite',
-        'name': 'Gemini 2.0 Flash Lite',
-        'desc': 'Lightweight, cheap, fast.',
-        'free_rpm': 30, 'free_tpm': 1000000, 'free_rpd': 200,
-        'context': '1M tokens', 'badge': '',
-    },
-    {
-        'id': 'gemini-1.5-flash',
-        'name': 'Gemini 1.5 Flash',
-        'desc': 'Legacy fast model. Free generous quota.',
-        'free_rpm': 15, 'free_tpm': 1000000, 'free_rpd': 1500,
-        'context': '1M tokens', 'badge': 'Legacy',
-    },
-    {
-        'id': 'gemini-1.5-pro',
-        'name': 'Gemini 1.5 Pro',
-        'desc': 'Legacy pro model.',
-        'free_rpm': 2, 'free_tpm': 32000, 'free_rpd': 50,
-        'context': '2M tokens', 'badge': 'Legacy',
-    },
+    {'id': 'gemini-flash-lite-latest', 'name': 'Gemini Flash-Lite (latest)',
+     'desc': 'Always the newest Flash-Lite. Fast and cheap, and never retired. Recommended.',
+     'free_rpm': None, 'free_tpm': None, 'free_rpd': None, 'context': '1M tokens', 'badge': 'Recommended'},
+    {'id': 'gemini-flash-latest', 'name': 'Gemini Flash (latest)',
+     'desc': 'Always the newest Flash. Better writing than Flash-Lite, a little slower.',
+     'free_rpm': None, 'free_tpm': None, 'free_rpd': None, 'context': '1M tokens', 'badge': 'Auto-updating'},
+    {'id': 'gemini-3.5-flash-lite', 'name': 'Gemini 3.5 Flash-Lite',
+     'desc': 'Pinned version — same answers until Google retires it.',
+     'free_rpm': None, 'free_tpm': None, 'free_rpd': None, 'context': '1M tokens', 'badge': 'Pinned'},
+    {'id': 'gemini-3.5-flash', 'name': 'Gemini 3.5 Flash',
+     'desc': 'Pinned version with stronger reasoning, for longer emails.',
+     'free_rpm': None, 'free_tpm': None, 'free_rpd': None, 'context': '1M tokens', 'badge': 'Pinned'},
 ]
 
 

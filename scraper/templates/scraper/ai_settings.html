@@ -67,15 +67,15 @@
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;font-size:11px;">
                     <div style="background:#f1f5f9;padding:6px 8px;border-radius:6px;">
                         <div style="color:#64748b;font-weight:600;">RPM (per min)</div>
-                        <div style="font-weight:700;color:#0f172a;">{{ m.free_rpm }}</div>
+                        <div style="font-weight:700;color:#0f172a;">{{ m.free_rpm|default:"—" }}</div>
                     </div>
                     <div style="background:#f1f5f9;padding:6px 8px;border-radius:6px;">
                         <div style="color:#64748b;font-weight:600;">RPD (per day)</div>
-                        <div style="font-weight:700;color:#0f172a;">{{ m.free_rpd }}</div>
+                        <div style="font-weight:700;color:#0f172a;">{{ m.free_rpd|default:"—" }}</div>
                     </div>
                     <div style="background:#f1f5f9;padding:6px 8px;border-radius:6px;">
                         <div style="color:#64748b;font-weight:600;">TPM (tokens/min)</div>
-                        <div style="font-weight:700;color:#0f172a;">{{ m.free_tpm|stringformat:'d' }}</div>
+                        <div style="font-weight:700;color:#0f172a;">{% if m.free_tpm %}{{ m.free_tpm|stringformat:'d' }}{% else %}—{% endif %}</div>
                     </div>
                     <div style="background:#f1f5f9;padding:6px 8px;border-radius:6px;">
                         <div style="color:#64748b;font-weight:600;">Context</div>
@@ -87,13 +87,13 @@
                 <div style="margin-top:10px;font-size:11px;">
                     <div style="display:flex;justify-content:space-between;margin-bottom:3px;">
                         <span style="color:#64748b;">Today's usage</span>
-                        <strong style="color:{% if m.rpd_pct > 80 %}#ef4444{% elif m.rpd_pct > 50 %}#f59e0b{% else %}#10b981{% endif %};">{{ m.requests_today }}/{{ m.free_rpd }}</strong>
+                        <strong style="color:{% if m.rpd_pct > 80 %}#ef4444{% elif m.rpd_pct > 50 %}#f59e0b{% else %}#10b981{% endif %};">{{ m.requests_today }}{% if m.free_rpd %}/{{ m.free_rpd }}{% endif %}</strong>
                     </div>
                     <div class="cat-progress" style="height:5px;">
                         <div style="height:100%;width:{{ m.rpd_pct }}%;background:{% if m.rpd_pct > 80 %}#ef4444{% elif m.rpd_pct > 50 %}#f59e0b{% else %}#10b981{% endif %};"></div>
                     </div>
                     <div style="margin-top:4px;color:var(--text-muted);">
-                        ✓ {{ m.rpd_remaining }} requests left today · {{ m.tokens_today }} tokens used
+                        {% if m.rpd_remaining is not None %}✓ {{ m.rpd_remaining }} requests left today · {% endif %}{{ m.tokens_today }} tokens used today{% if m.free_rpd is None %} · limits: see AI Studio{% endif %}
                     </div>
                 </div>
             </label>

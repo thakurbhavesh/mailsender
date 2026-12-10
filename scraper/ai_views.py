@@ -8,7 +8,7 @@ from django.contrib.auth.decorators import user_passes_test
 from .models import GeminiSetting, AIGenerationLog, Place
 from .ai_service import (
     write_email, suggest_subject, suggest_reply, improve_text,
-    test_prompt, fetch_available_models, usage_stats, GEMINI_MODELS,
+    test_prompt, fetch_available_models, usage_stats, GEMINI_MODELS, DEFAULT_MODEL,
     enhance_search_query,
 )
 
@@ -33,7 +33,7 @@ def ai_settings(request):
     s = GeminiSetting.get()
     if request.method == 'POST':
         s.api_key = request.POST.get('api_key', '').strip() or s.api_key
-        s.model = request.POST.get('model', 'gemini-2.5-flash').strip()
+        s.model = request.POST.get('model', '').strip() or s.model or DEFAULT_MODEL
         s.is_active = request.POST.get('is_active') == 'on'
         s.save()
         messages.success(request, '✅ Gemini settings saved.')
@@ -44,7 +44,7 @@ def ai_settings(request):
     for m in GEMINI_MODELS:
         u = usage_stats(model_id=m['id'], days=1)
         # Estimate remaining today (RPD - requests today)
-        remaining_rpd = max(0, m['free_rpd'] - u['requests'])
+        remaining_rpd = max(0, m['free_rpd'] - u['requests']) if m['free_rpd'] else None
         models_with_stats.append({
             **m,
             'is_current': m['id'] == s.model,
