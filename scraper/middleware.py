@@ -38,6 +38,15 @@ CALLER_ALLOWED_PREFIXES = (
 # Exact paths (regex) so SMTP accounts, template editing and suppressions stay admin-only.
 EMAIL_MARKETER_ALLOWED = [re.compile(p) for p in (
     r'^/email/dashboard/$',
+    r'^/data/$',
+    r'^/data/bulk/$',
+    r'^/quick-add/$',
+    r'^/lead/\d+/$',
+    r'^/lead/\d+/edit/$',
+    r'^/lead/\d+/update/$',
+    r'^/lead/\d+/enrich/$',
+    r'^/leads/\d+/activity/$',
+    r'^/leads/\d+/follow-up/$',
     r'^/email/integrations/',
     r'^/email/ai/draft/$',
     r'^/email/test/send/$',

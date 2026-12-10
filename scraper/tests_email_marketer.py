@@ -24,7 +24,7 @@ class EmailMarketerTests(TestCase):
     def test_only_email_pages_are_reachable(self):
         for path in ['/email/dashboard/', '/email/dashboard/?range=today', '/email/dashboard/?range=custom&from=2026-01-01&to=2026-02-01', '/email/compose/bulk/', '/email/history/', '/email/templates/', '/email/templates/new/']:
             self.assertEqual(self.client.get(path).status_code, 200, path)
-        for path in ['/', '/data/', '/ai/settings/', '/admin-panel/calling/members/', '/export/csv/']:
+        for path in ['/', '/clear-data/', '/ai/settings/', '/admin-panel/calling/members/', '/export/csv/']:
             r = self.client.get(path)
             self.assertEqual((r.status_code, r['Location']), (302, '/email/dashboard/'), path)
 
@@ -178,3 +178,19 @@ class MarketerToolsTests(TestCase):
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password('newpass456'))
         self.assertEqual(self.client.get('/email/settings/').status_code, 200)   # still logged in
+
+    def test_data_explorer_and_quick_add(self):
+        self.assertEqual(self.client.get('/data/?cat=c:Software').status_code, 200)
+        self.assertEqual(self.client.get(f'/lead/{self.lead.id}/').status_code, 200)
+        self.assertEqual(self.client.get(f'/leads/{self.lead.id}/activity/').status_code, 200)
+        r = self.client.post('/quick-add/', {'name': 'New Biz', 'email': 'hi@newbiz.test', 'another': '1'})
+        self.assertEqual(r['Location'], '/quick-add/')
+        self.assertTrue(Place.objects.filter(name='New Biz').exists())
+        # status changes work, deletes are refused for marketers
+        self.client.post('/data/bulk/', {'ids': [self.lead.id], 'action': 'status:contacted'})
+        self.lead.refresh_from_db()
+        self.assertEqual(self.lead.lead_status, 'contacted')
+        self.client.post('/data/bulk/', {'ids': [self.lead.id], 'action': 'delete'})
+        self.assertTrue(Place.objects.filter(id=self.lead.id).exists())
+        for path in ['/export/', '/export/csv/', '/clear-data/', '/enrich-all/']:
+            self.assertEqual(self.client.get(path).status_code, 302, path)

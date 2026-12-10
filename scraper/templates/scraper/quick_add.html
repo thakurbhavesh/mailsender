@@ -1,51 +1,49 @@
 {% extends 'scraper/base.html' %}
-{% block heading %}➕ Add Lead Manually{% endblock %}
-{% block subheading %}Quickly add a lead without scraping{% endblock %}
+{% block title %}Quick Add — LeadHunt{% endblock %}
+{% block heading %}<span class="ui-h-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></span>Quick Add{% endblock %}
+{% block subheading %}Add a lead by hand — a referral, a card, a contact from an event{% endblock %}
 {% block content %}
-<div class="card" style="max-width:680px;">
-    <form method="post">
-        {% csrf_token %}
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
-            <div style="grid-column:span 2;">
-                <label style="font-weight:600;font-size:13px;display:block;margin-bottom:6px;">Business Name *</label>
-                <input type="text" name="name" required placeholder="e.g. Hotel Sunshine Plaza" autofocus>
+{% include 'scraper/_ui.html' %}
+<style>
+    .qa-grid { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr); gap:18px; align-items:start; }
+    @media (max-width:1080px) { .qa-grid { grid-template-columns:1fr; } }
+    .qa-two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    @media (max-width:640px) { .qa-two { grid-template-columns:1fr; } }
+    .qa-f { margin-bottom:14px; }
+    .qa-tips li { font-size:13.5px; line-height:1.6; color:var(--text-muted); margin-bottom:8px; }
+    .qa-tips b { color:var(--text); }
+</style>
+<div class="qa-grid">
+    <section class="ui-card">
+        <div class="ui-card-head"><h2><span class="ui-tile"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 21V9l8-6 8 6v12h-6v-7h-4v7Z"/></svg></span>Business details</h2></div>
+        <form method="post">
+            {% csrf_token %}
+            <div class="qa-f"><label class="ui-label" for="qn">Business name *</label>
+                <input class="ui-input" id="qn" type="text" name="name" required placeholder="e.g. Sunrise Software Solutions" autofocus maxlength="500"></div>
+            <div class="qa-two">
+                <div class="qa-f"><label class="ui-label" for="qe">Email</label><input class="ui-input" id="qe" type="email" name="email" placeholder="contact@business.com"></div>
+                <div class="qa-f"><label class="ui-label" for="qp">Phone</label><input class="ui-input" id="qp" type="text" name="phone" placeholder="+91 98xxxxxxxx"></div>
+                <div class="qa-f"><label class="ui-label" for="qw">Website</label><input class="ui-input" id="qw" type="text" name="website" placeholder="https://…"></div>
+                <div class="qa-f"><label class="ui-label" for="qc">Category</label><input class="ui-input" id="qc" type="text" name="category" list="qaCats" placeholder="e.g. Software company"></div>
             </div>
-            <div>
-                <label style="font-weight:600;font-size:13px;display:block;margin-bottom:6px;">📞 Phone</label>
-                <input type="text" name="phone" placeholder="+91 98xxxxxxxx">
+            <datalist id="qaCats"><option value="Software company"><option value="Website designer"><option value="Marketing agency"><option value="Education center"><option value="Coaching Center"><option value="Accounting firm"><option value="Consultant"><option value="Restaurant"></datalist>
+            <div class="qa-f"><label class="ui-label" for="qa">Address</label><input class="ui-input" id="qa" type="text" name="address" placeholder="Area, City, State PIN"></div>
+            <div class="qa-f"><label class="ui-label" for="qno">Notes</label><textarea class="ui-input" id="qno" name="notes" rows="3" placeholder="Who referred them, what they need, best time to call…"></textarea></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="submit" class="ui-btn primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>Save lead</button>
+                <button type="submit" name="another" value="1" class="ui-btn soft">Save &amp; add another</button>
+                <a href="{% url 'data_view' %}" class="ui-btn">Cancel</a>
             </div>
-            <div>
-                <label style="font-weight:600;font-size:13px;display:block;margin-bottom:6px;">✉️ Email</label>
-                <input type="email" name="email" placeholder="contact@business.com">
-            </div>
-            <div style="grid-column:span 2;">
-                <label style="font-weight:600;font-size:13px;display:block;margin-bottom:6px;">🌐 Website</label>
-                <input type="text" name="website" placeholder="https://...">
-            </div>
-            <div style="grid-column:span 2;">
-                <label style="font-weight:600;font-size:13px;display:block;margin-bottom:6px;">🏷️ Category</label>
-                <input type="text" name="category" placeholder="e.g. Hotel, Restaurant">
-            </div>
-            <div style="grid-column:span 2;">
-                <label style="font-weight:600;font-size:13px;display:block;margin-bottom:6px;">📍 Address</label>
-                <input type="text" name="address" placeholder="Full address with city, state">
-            </div>
-            <div style="grid-column:span 2;">
-                <label style="font-weight:600;font-size:13px;display:block;margin-bottom:6px;">📝 Notes</label>
-                <textarea name="notes" rows="4" placeholder="Any extra context — referral source, preferences, etc."></textarea>
-            </div>
-        </div>
-        <div style="display:flex;gap:8px;margin-top:18px;">
-            <button type="submit" class="btn btn-primary">💾 Save Lead</button>
-            <a href="{% url 'data_view' %}" class="btn btn-secondary">Cancel</a>
-        </div>
-    </form>
-</div>
-
-<div class="card" style="margin-top:18px;background:linear-gradient(135deg,#dbeafe,#eff6ff);border-color:#93c5fd;max-width:680px;">
-    <h2>💡 Smart Dedup</h2>
-    <p style="color:#1e40af;font-size:13px;line-height:1.7;">
-        If a lead with the same <strong>name + address + phone</strong> already exists, it will be <strong>updated</strong> with any new info you provide instead of creating a duplicate.
-    </p>
+        </form>
+    </section>
+    <aside class="ui-card">
+        <div class="ui-card-head"><h2><span class="ui-tile">💡</span>Good to know</h2></div>
+        <ul class="qa-tips" style="padding-left:18px;margin:0;">
+            <li><b>Duplicates are merged.</b> If the same business already exists (same name, address and phone), its details are updated instead of creating a copy.</li>
+            <li><b>Add an email</b> and the lead appears straight away under <b>New</b> on Leads &amp; Send.</li>
+            <li>A <b>category</b> puts it in the right group for filters and templates.</li>
+            <li>The lead score is worked out automatically from what you fill in.</li>
+        </ul>
+    </aside>
 </div>
 {% endblock %}

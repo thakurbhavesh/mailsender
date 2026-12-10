@@ -23,6 +23,7 @@ from .enrichment import enrich_job_async, enrich_all_async, enrich_place
 def _filter_places(request):
     q = request.GET.get('q', '').strip()
     category = request.GET.get('category', '').strip()
+    cat = request.GET.get('cat', '').strip()            # grouped filter: "g:<group>" / "c:<raw>"
     job_id = request.GET.get('job', '').strip()
     status = request.GET.get('lead_status', '').strip()
     has_email = request.GET.get('has_email', '').strip()
@@ -37,6 +38,9 @@ def _filter_places(request):
         )
     if category:
         places = places.filter(category__iexact=category)
+    if cat:
+        from .categories import apply_category
+        places = apply_category(places, cat)
     if job_id:
         places = places.filter(job_id=job_id)
     if status:
@@ -48,7 +52,7 @@ def _filter_places(request):
             places = places.filter(lead_score__gte=int(min_score))
         except ValueError:
             pass
-    return places, {'q': q, 'category': category, 'job_id': job_id,
+    return places, {'q': q, 'category': category, 'cat': cat, 'job_id': job_id,
                     'lead_status': status, 'has_email': has_email, 'min_score': min_score}
 
 
@@ -533,6 +537,15 @@ def data_view(request):
     places = places.order_by(sort, '-created_at')
     paginator = Paginator(places, per_page)
     page = paginator.get_page(request.GET.get('page'))
+    from .categories import category_options
+    groups, ungrouped = category_options(Place.objects.all())
+    params = request.GET.copy()
+    params.pop('page', None)
+    window = range(max(1, page.number - 2), min(paginator.num_pages, page.number + 2) + 1)
+    counts = Place.objects.aggregate(
+        with_email=Count('id', filter=~Q(email='')), with_phone=Count('id', filter=~Q(phone='')),
+        with_social=Count('id', filter=~Q(facebook='') | ~Q(instagram='') | ~Q(linkedin='')),
+    )
 
     categories = (
         Place.objects.exclude(category='')
@@ -545,8 +558,10 @@ def data_view(request):
 
     return render(request, 'scraper/data_view.html', {
         'page': page, 'sort': sort, 'per_page': per_page,
-        'total_filtered': places.count(),
+        'total_filtered': paginator.count,
         'total_all': Place.objects.count(),
+        'groups': groups, 'ungrouped': ungrouped, 'qs': params.urlencode(), 'page_window': window,
+        'counts': counts,
         'enrich_pending': enrich_pending,
         'enrich_done': enrich_done,
         'categories': categories,
@@ -568,6 +583,11 @@ def bulk_action(request):
 
     qs = Place.objects.filter(id__in=ids)
     n = qs.count()
+
+    profile = getattr(request.user, 'caller_profile', None)
+    if action == 'delete' and profile and profile.role == 'email_marketer' and not request.user.is_superuser:
+        messages.error(request, 'Deleting leads is limited to admins.')
+        return redirect(request.META.get('HTTP_REFERER', reverse('data_view')))
 
     if action == 'delete':
         qs.delete()
@@ -667,6 +687,8 @@ def quick_add(request):
         p.lead_score = p.calculate_score()
         p.save()
         messages.success(request, f'✓ Lead {action}: {p.name}')
+        if request.POST.get('another'):
+            return redirect('quick_add')
         return redirect(reverse('lead_detail', args=[p.id]))
 
     return render(request, 'scraper/quick_add.html', {})

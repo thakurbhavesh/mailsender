@@ -1,238 +1,207 @@
 {% extends 'scraper/base.html' %}
-{% block heading %}🗂️ Data Explorer{% endblock %}
-{% block subheading %}Browse, filter, bulk-act on all leads{% endblock %}
+{% block title %}Data Explorer — LeadHunt{% endblock %}
+{% block heading %}<span class="ui-h-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 8.5c0 1.7 3.6 3 8 3s8-1.3 8-3V12c0 1.7-3.6 3-8 3s-8-1.3-8-3Z"/><path d="M4 15.5c0 1.7 3.6 3 8 3s8-1.3 8-3V18.5c0 1.7-3.6 3-8 3s-8-1.3-8-3Z"/></svg></span>Data Explorer{% endblock %}
+{% block subheading %}Every lead in one place — filter, check, update{% endblock %}
 {% block content %}
+{% include 'scraper/_ui.html' %}
+<style>
+    .dx-filters { display:grid; grid-template-columns:minmax(220px,2fr) repeat(4,minmax(130px,1fr)); gap:10px; }
+    @media (max-width:1180px) { .dx-filters { grid-template-columns:1fr 1fr; } .dx-filters .ui-search { grid-column:1/-1; } }
+    .dx-acts { display:flex; justify-content:flex-end; gap:8px; margin-top:12px; flex-wrap:wrap; }
+    .dx-table { table-layout:fixed; }
+    .dx-name { display:block; font-weight:700; font-size:14px; color:var(--text); text-decoration:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .dx-name:hover { color:var(--primary); }
+    .dx-sub { font-size:12px; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .dx-flags { display:flex; gap:5px; margin-top:4px; flex-wrap:wrap; }
+    .dx-flags span { font-size:10.5px; font-weight:700; padding:1px 7px; border-radius:999px; background:var(--code-bg); color:var(--text-muted); }
+    .dx-contact { display:flex; flex-direction:column; gap:3px; font-size:12.5px; min-width:0; }
+    .dx-contact a, .dx-contact span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); text-decoration:none; }
+    .dx-contact a:hover { color:var(--primary); }
+    .dx-contact .no { color:var(--text-muted); opacity:.6; }
+    .dx-status { height:30px; padding:0 26px 0 10px; font-size:12px; font-weight:600; border-radius:999px; border:1px solid var(--border); background:var(--card); color:var(--text); width:auto; }
+    .dx-iconbtns { display:flex; gap:5px; justify-content:flex-end; }
+    .dx-iconbtns a, .dx-iconbtns span { width:30px; height:30px; display:grid; place-items:center; border-radius:8px; border:1px solid var(--border); color:var(--text-muted); text-decoration:none; background:var(--card); }
+    .dx-iconbtns a:hover { border-color:var(--primary); color:var(--primary); }
+    .dx-iconbtns span { opacity:.35; }
+    .dx-iconbtns svg { width:14px; height:14px; }
+    .dx-bulk { position:sticky; top:10px; z-index:20; display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:10px 14px; border-radius:14px;
+               margin-bottom:12px; color:#fff; background:linear-gradient(120deg,#5b3df5,#7c3aed); box-shadow:0 12px 30px -14px rgba(91,61,245,.8); }
+    .dx-bulk[hidden] { display:none; }
+    .dx-bulk .ui-btn { height:32px; font-size:12.5px; background:rgba(255,255,255,.14); border-color:rgba(255,255,255,.25); color:#fff; }
+    .dx-bulk .ui-btn:hover { background:rgba(255,255,255,.24); }
+    .dx-bulk .ui-btn.red { background:#e11d48; border-color:#e11d48; }
+</style>
 
-<div class="stats-grid">
-    <div class="stat s1">
-        <span class="icon">🗃️</span>
-        <div class="label">Total in DB</div>
-        <div class="value">{{ total_all }}</div>
-    </div>
-    <div class="stat s2">
-        <span class="icon">🔍</span>
-        <div class="label">Filtered</div>
-        <div class="value">{{ total_filtered }}</div>
-        <div class="delta">Showing {{ page.start_index }}–{{ page.end_index }}</div>
-    </div>
-    <div class="stat s3">
-        <span class="icon">✨</span>
-        <div class="label">Enriched</div>
-        <div class="value">{{ enrich_done }}</div>
-        <div class="delta">{{ enrich_pending }} pending</div>
-    </div>
-    <div class="stat s5">
-        <span class="icon">➕</span>
-        <div class="label">Quick Add</div>
-        <a href="{% url 'quick_add' %}" class="btn" style="background:white;color:#be185d;font-size:13px;padding:8px 14px;margin-top:8px;display:inline-block;">Add Lead Manually</a>
-    </div>
+<div class="ui-stats">
+    <div class="ui-stat"><span class="ic violet"><svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 9c0 1.7 3.6 3 8 3s8-1.3 8-3v4c0 1.7-3.6 3-8 3s-8-1.3-8-3Z"/><path d="M4 16c0 1.7 3.6 3 8 3s8-1.3 8-3v2c0 1.7-3.6 3-8 3s-8-1.3-8-3Z"/></svg></span>
+        <div><div class="v">{{ total_all }}</div><div class="l">Leads in total</div></div></div>
+    <div class="ui-stat"><span class="ic blue"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Zm2.3-.2 6.7 5.2 6.7-5.2Z"/></svg></span>
+        <div><div class="v">{{ counts.with_email }}</div><div class="l">With email</div></div></div>
+    <div class="ui-stat"><span class="ic green"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z"/></svg></span>
+        <div><div class="v">{{ counts.with_phone }}</div><div class="l">With phone</div></div></div>
+    <div class="ui-stat"><span class="ic amber"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" stroke="currentColor" stroke-width="2"/></svg></span>
+        <div><div class="v">{{ counts.with_social }}</div><div class="l">On social media</div></div></div>
 </div>
 
-{% if enrich_pending > 0 %}
-<div class="card" style="margin-bottom:18px;background:linear-gradient(135deg,#fef3c7,#fffbeb);border-color:#fcd34d;">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-        <div>
-            <h2 style="color:#92400e;margin-bottom:4px;">✨ {{ enrich_pending }} leads pending enrichment</h2>
-            <p style="color:#92400e;font-size:13px;">Click below to fetch emails + social links from their websites.</p>
-        </div>
-        <form method="post" action="{% url 'enrich_all' %}">
-            {% csrf_token %}
-            <button type="submit" class="btn btn-primary">⚡ Enrich All Now</button>
-        </form>
-    </div>
+{% if enrich_pending and not IS_EMAIL_MARKETER %}
+<div class="ui-card" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 16px;background:linear-gradient(90deg,rgba(245,158,11,.10),var(--card));">
+    <span style="font-size:22px;">✨</span>
+    <div style="flex:1;min-width:220px;"><b style="color:var(--text);">{{ enrich_pending }} leads waiting for enrichment</b><div class="ui-muted">Fetch emails and social links from their websites.</div></div>
+    <form method="post" action="{% url 'enrich_all' %}" style="margin:0;">{% csrf_token %}<button class="ui-btn primary sm">Enrich all now</button></form>
 </div>
 {% endif %}
 
-<div class="card" style="margin-bottom:18px;">
-    <div class="card-header"><h2>🔎 Filters</h2></div>
-    <form method="get">
-        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(160px, 1fr));gap:10px;margin-bottom:10px;">
-            <input type="text" name="q" value="{{ q }}" placeholder="🔍 Search anything..." style="grid-column:span 2;">
-            <select name="job">
-                <option value="">All Jobs</option>
-                {% for j in jobs_list %}<option value="{{ j.id }}" {% if j.id|stringformat:'s' == job_id %}selected{% endif %}>#{{ j.id }} {{ j.search_term|truncatechars:25 }}</option>{% endfor %}
-            </select>
-            <select name="category">
+<section class="ui-card">
+    <div class="ui-card-head">
+        <h2><span class="ui-tile"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h15a1.5 1.5 0 0 1 1.1 2.5L15 11.6V19a1 1 0 0 1-1.5.9l-3-1.8a1 1 0 0 1-.5-.9v-5.6L3.4 5.5A1.5 1.5 0 0 1 3 4.5Z"/></svg></span>Filters</h2>
+        <div class="tools"><a href="{% url 'quick_add' %}" class="ui-btn primary sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Quick Add lead</a></div>
+    </div>
+    <form method="get" id="dxFilter">
+        <input type="hidden" name="per_page" value="{{ per_page }}">
+        <div class="dx-filters">
+            <div class="ui-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input class="ui-input" type="search" name="q" value="{{ q }}" placeholder="Name, phone, email, address…" aria-label="Search"></div>
+            <select class="ui-select" name="cat" aria-label="Category">
                 <option value="">All Categories</option>
-                {% for c in categories %}<option value="{{ c }}" {% if c == category %}selected{% endif %}>{{ c }}</option>{% endfor %}
+                {% if groups %}<optgroup label="Groups">{% for g, n in groups %}<option value="g:{{ g }}" {% if cat == 'g:'|add:g %}selected{% endif %}>{{ g }} ({{ n }})</option>{% endfor %}</optgroup>{% endif %}
+                {% if ungrouped %}<optgroup label="Not grouped yet">{% for c, n in ungrouped %}<option value="c:{{ c }}" {% if cat == 'c:'|add:c %}selected{% endif %}>{{ c }} ({{ n }})</option>{% endfor %}</optgroup>{% endif %}
             </select>
-            <select name="lead_status">
-                <option value="">All Statuses</option>
+            <select class="ui-select" name="lead_status" aria-label="Stage">
+                <option value="">All Stages</option>
                 {% for v,l in status_choices %}<option value="{{ v }}" {% if v == lead_status %}selected{% endif %}>{{ l }}</option>{% endfor %}
             </select>
-            <select name="has_email">
-                <option value="">Email: Any</option>
-                <option value="1" {% if has_email == '1' %}selected{% endif %}>Has Email</option>
+            <select class="ui-select" name="has_email" aria-label="Email">
+                <option value="">Email: any</option>
+                <option value="1" {% if has_email == '1' %}selected{% endif %}>Has email</option>
             </select>
-            <input type="number" name="min_score" value="{{ min_score }}" placeholder="Min Score">
-            <select name="sort">
-                <option value="-lead_score" {% if sort == '-lead_score' %}selected{% endif %}>Score: High → Low</option>
-                <option value="lead_score" {% if sort == 'lead_score' %}selected{% endif %}>Score: Low → High</option>
-                <option value="name" {% if sort == 'name' %}selected{% endif %}>Name: A → Z</option>
-                <option value="-name" {% if sort == '-name' %}selected{% endif %}>Name: Z → A</option>
-                <option value="-reviews_count" {% if sort == '-reviews_count' %}selected{% endif %}>Most Reviews</option>
-                <option value="-created_at" {% if sort == '-created_at' %}selected{% endif %}>Newest First</option>
-                <option value="created_at" {% if sort == 'created_at' %}selected{% endif %}>Oldest First</option>
-            </select>
-            <select name="per_page">
-                <option value="25" {% if per_page == 25 %}selected{% endif %}>25 / page</option>
-                <option value="50" {% if per_page == 50 %}selected{% endif %}>50 / page</option>
-                <option value="100" {% if per_page == 100 %}selected{% endif %}>100 / page</option>
-                <option value="200" {% if per_page == 200 %}selected{% endif %}>200 / page</option>
+            <select class="ui-select" name="sort" aria-label="Sort">
+                <option value="-lead_score" {% if sort == '-lead_score' %}selected{% endif %}>Best score first</option>
+                <option value="-created_at" {% if sort == '-created_at' %}selected{% endif %}>Newest first</option>
+                <option value="created_at" {% if sort == 'created_at' %}selected{% endif %}>Oldest first</option>
+                <option value="-reviews_count" {% if sort == '-reviews_count' %}selected{% endif %}>Most reviews</option>
+                <option value="name" {% if sort == 'name' %}selected{% endif %}>Name A → Z</option>
             </select>
         </div>
-        <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
-            <button type="submit" class="btn btn-primary">Apply</button>
-            <a href="{% url 'data_view' %}" class="btn btn-secondary">Reset</a>
-            <a href="{% url 'export_config' %}?{{ request.GET.urlencode }}" class="btn btn-success">📥 Export Filtered</a>
+        <div class="dx-acts">
+            {% if not IS_EMAIL_MARKETER and jobs_list %}
+            <select class="ui-select" name="job" style="width:auto;min-width:200px;" aria-label="Scrape job">
+                <option value="">All scrape jobs</option>
+                {% for j in jobs_list %}<option value="{{ j.id }}" {% if j.id|stringformat:'s' == job_id %}selected{% endif %}>#{{ j.id }} {{ j.search_term|truncatechars:25 }}</option>{% endfor %}
+            </select>
+            {% endif %}
+            <input class="ui-input" type="number" name="min_score" value="{{ min_score }}" placeholder="Min score" min="0" max="100" style="width:120px;" aria-label="Minimum score">
+            <button type="submit" class="ui-btn primary">Apply Filters</button>
+            <a href="{% url 'data_view' %}" class="ui-btn">Reset</a>
+            {% if not IS_EMAIL_MARKETER %}<a href="{% url 'export_config' %}?{{ request.GET.urlencode }}" class="ui-btn soft">Export filtered</a>{% endif %}
         </div>
     </form>
-</div>
+</section>
 
-<!-- Bulk Action Toolbar -->
-<form method="post" action="{% url 'bulk_action' %}" id="bulkForm">
-    {% csrf_token %}
+<form method="post" action="{% url 'bulk_action' %}" id="bulkForm">{% csrf_token %}</form>
 
-    <div id="bulkBar" style="display:none;position:sticky;top:10px;z-index:10;margin-bottom:14px;">
-        <div class="card" style="background:linear-gradient(135deg,#6366f1,#4f46e5);color:white;border:none;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 18px;">
-            <div style="display:flex;align-items:center;gap:14px;">
-                <strong style="font-size:15px;"><span id="selN">0</span> selected</strong>
-                <a href="#" onclick="clearSel();return false;" style="color:white;font-size:13px;text-decoration:underline;opacity:.85;">Clear</a>
-            </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button type="submit" name="action" value="status:contacted" class="btn" style="background:white;color:#4f46e5;padding:8px 14px;font-size:13px;">📞 Mark Contacted</button>
-                <button type="submit" name="action" value="status:interested" class="btn" style="background:white;color:#f59e0b;padding:8px 14px;font-size:13px;">⭐ Interested</button>
-                <button type="submit" name="action" value="status:converted" class="btn" style="background:white;color:#10b981;padding:8px 14px;font-size:13px;">✓ Converted</button>
-                <button type="submit" name="action" value="status:rejected" class="btn" style="background:white;color:#ef4444;padding:8px 14px;font-size:13px;">✗ Rejected</button>
-                <button type="submit" name="action" value="enrich" class="btn" style="background:rgba(255,255,255,0.2);color:white;border:1.5px solid rgba(255,255,255,0.4);padding:8px 14px;font-size:13px;">✨ Enrich</button>
-                <button type="submit" name="action" value="delete" onclick="return confirm('Delete '+document.getElementById('selN').textContent+' leads?');" class="btn" style="background:#ef4444;color:white;padding:8px 14px;font-size:13px;">🗑️ Delete</button>
-            </div>
-        </div>
+<section class="ui-card">
+    <div class="dx-bulk" id="bulkBar" hidden>
+        <b><span id="selN">0</span> selected</b>
+        <span style="flex:1;"></span>
+        <button form="bulkForm" type="submit" name="action" value="status:contacted" class="ui-btn">Mark Contacted</button>
+        <button form="bulkForm" type="submit" name="action" value="status:interested" class="ui-btn">Interested</button>
+        <button form="bulkForm" type="submit" name="action" value="status:converted" class="ui-btn">Converted</button>
+        <button form="bulkForm" type="submit" name="action" value="status:rejected" class="ui-btn">Rejected</button>
+        <button form="bulkForm" type="submit" name="action" value="enrich" class="ui-btn" title="Look up emails and social links on their websites">✨ Enrich</button>
+        {% if not IS_EMAIL_MARKETER %}<button form="bulkForm" type="submit" name="action" value="delete" class="ui-btn red" onclick="return confirm('Delete ' + document.getElementById('selN').textContent + ' leads? This cannot be undone.');">Delete</button>{% endif %}
+        <button type="button" class="ui-btn" onclick="clearSel()">Clear</button>
     </div>
 
-<div class="card">
-    <div class="card-header">
-        <h2>Records <span class="h2-count">{{ total_filtered }} of {{ total_all }}</span></h2>
-        <a href="{% url 'quick_add' %}" class="btn btn-primary btn-sm">+ Add Lead</a>
+    <div class="ui-card-head">
+        <h2><span class="ui-tile"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="7" r="3.5"/><path d="M2 20c0-3.9 3.1-7 7-7s7 3.1 7 7Z"/><circle cx="17" cy="8" r="2.6" opacity=".6"/></svg></span>Leads <span class="ui-count">{{ total_filtered }}</span></h2>
+        <div class="tools ui-muted">{% if total_filtered != total_all %}{{ total_filtered }} of {{ total_all }} match{% endif %}</div>
     </div>
+
     {% if page.object_list %}
-    <div class="table-wrap">
-    <table>
-        <thead>
-            <tr>
-                <th style="width:32px;"><input type="checkbox" id="selAll" title="Select all on page"></th>
-                <th>Lead</th><th>Score</th><th>Status</th>
-                <th>Rating</th><th>Contact</th><th>Source</th><th></th>
-            </tr>
-        </thead>
+    <div class="ui-table-wrap">
+    <table class="ui-table dx-table">
+        <colgroup><col style="width:44px"><col><col style="width:80px"><col style="width:150px"><col style="width:100px"><col style="width:230px"><col style="width:150px"></colgroup>
+        <thead><tr>
+            <th><input type="checkbox" id="selAll" aria-label="Select all on this page"></th>
+            <th>Lead</th><th>Score</th><th>Stage</th><th>Rating</th><th>Contact</th><th style="text-align:right;">Actions</th>
+        </tr></thead>
         <tbody>
         {% for p in page.object_list %}
             <tr>
-                <td><input type="checkbox" name="ids" value="{{ p.id }}" form="bulkForm" class="rcb"></td>
-                <td>
-                    <a href="{% url 'lead_detail' p.id %}" style="color:inherit;text-decoration:none;">
-                        <strong>{{ p.name|default:'—' }}</strong>
-                    </a>
-                    <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">{{ p.address|truncatechars:60|default:'—' }}</div>
-                    <div style="font-size:11px;color:#94a3b8;margin-top:3px;">
-                        <span class="src-badge src-{{ p.source }}">{{ p.source }}</span>
-                        · {{ p.category|default:'—'|truncatechars:25 }}
-                        {% if p.times_seen > 1 %}· <span title="seen in multiple scrapes" style="background:#fef3c7;color:#92400e;padding:1px 6px;border-radius:999px;font-weight:700;">{{ p.times_seen }}×</span>{% endif %}
-                        {% if p.enrichment_status == 'done' %}<span title="enriched" style="color:#059669;">✨</span>
-                        {% elif p.enrichment_status == 'failed' %}<span title="enrichment failed" style="color:#ef4444;">⚠️</span>
-                        {% elif p.enrichment_status == 'pending' and p.website %}<span title="pending enrichment" style="color:#f59e0b;">⏳</span>{% endif %}
+                <td><input type="checkbox" name="ids" value="{{ p.id }}" form="bulkForm" class="rcb" aria-label="Select {{ p.name }}"></td>
+                <td style="min-width:0;">
+                    <a href="{% url 'lead_detail' p.id %}" class="dx-name" title="{{ p.name }}">{{ p.name|default:'—' }}</a>
+                    <div class="dx-sub" title="{{ p.address }}">{{ p.category|default:'—' }}{% if p.address %} · {{ p.address }}{% endif %}</div>
+                    <div class="dx-flags">
+                        <span>{{ p.source }}</span>
+                        {% if p.times_seen > 1 %}<span title="Found in several scrapes">seen {{ p.times_seen }}×</span>{% endif %}
+                        {% if p.enrichment_status == 'done' %}<span style="color:#059669;">enriched</span>{% elif p.enrichment_status == 'pending' and p.website %}<span style="color:#d97706;">to enrich</span>{% endif %}
                     </div>
                 </td>
                 <td><span class="score-pill score-{% if p.lead_score >= 70 %}hi{% elif p.lead_score >= 40 %}md{% else %}lo{% endif %}">{{ p.lead_score }}</span></td>
                 <td>
-                    <form method="post" action="{% url 'update_lead' p.id %}" onclick="event.stopPropagation()">
-                        {% csrf_token %}
-                        <select name="lead_status" onchange="this.form.submit()" style="font-size:12px;padding:5px 8px;">
+                    <form method="post" action="{% url 'update_lead' p.id %}" style="margin:0;">{% csrf_token %}
+                        <select class="dx-status" name="lead_status" onchange="this.form.submit()" aria-label="Stage of {{ p.name }}">
                             {% for v,l in status_choices %}<option value="{{ v }}" {% if v == p.lead_status %}selected{% endif %}>{{ l }}</option>{% endfor %}
                         </select>
                     </form>
                 </td>
-                <td>{% if p.rating %}<span class="star">★</span> {{ p.rating }}<div style="font-size:11px;color:#94a3b8;">{{ p.reviews_count }} reviews</div>{% else %}—{% endif %}</td>
-                <td style="font-size:13px;">
-                    {% if p.phone %}<div>📞 {{ p.phone }}</div>{% endif %}
-                    {% if p.email %}<div style="margin-top:2px;color:#059669;">✉️ {{ p.email|truncatechars:24 }}</div>{% endif %}
-                    {% if p.website %}<div style="margin-top:2px;"><a class="link" href="{{ p.website }}" target="_blank">🌐 Site</a></div>{% endif %}
-                </td>
-                <td><span class="src-badge src-{{ p.source }}">{{ p.source }}</span><div style="font-size:11px;color:var(--text-muted);margin-top:3px;">{{ p.created_at|date:'M d' }}</div></td>
-                <td style="white-space:nowrap;">
-                    <div class="actions-row">
-                        <a href="{% url 'lead_detail' p.id %}" class="icon-btn ib-view" title="View Details" aria-label="View Details">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-                        </a>
-                        {% if p.phone %}
-                        <a href="tel:{{ p.phone }}" class="icon-btn ib-call" title="Call {{ p.phone }}" aria-label="Call {{ p.phone }}">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-                        </a>
-                        <a href="{{ p.whatsapp_link }}" target="_blank" rel="noopener" class="icon-btn ib-whatsapp" title="WhatsApp {{ p.phone }}" aria-label="WhatsApp">
-                            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/></svg>
-                        </a>
-                        {% else %}
-                        <span class="icon-btn ib-call disabled" title="No phone number" aria-label="No phone number">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-                        </span>
-                        {% endif %}
-                        {% if p.email %}
-                        <a href="{% url 'compose' %}?place={{ p.id }}" class="icon-btn ib-email" title="Send Email to {{ p.email }}" aria-label="Send Email">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-                        </a>
-                        {% else %}
-                        <span class="icon-btn ib-email disabled" title="No email available" aria-label="No email available">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-                        </span>
-                        {% endif %}
-                        {% if p.website %}
-                        <a href="{{ p.website }}" target="_blank" rel="noopener" class="icon-btn ib-website" title="Visit Website" aria-label="Visit Website">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-                        </a>
-                        {% endif %}
-                    </div>
-                </td>
+                <td>{% if p.rating %}<b style="color:#d97706;">★ {{ p.rating }}</b><div class="ui-muted">{{ p.reviews_count }} reviews</div>{% else %}<span class="ui-muted">—</span>{% endif %}</td>
+                <td><div class="dx-contact">
+                    {% if p.email %}<a href="{% url 'compose' %}?place={{ p.id }}" title="Email {{ p.email }}">✉️ {{ p.email }}</a>{% else %}<span class="no">✉️ no email</span>{% endif %}
+                    {% if p.phone %}<a href="tel:{{ p.phone }}">📞 {{ p.phone }}</a>{% else %}<span class="no">📞 no phone</span>{% endif %}
+                </div></td>
+                <td><div class="dx-iconbtns">
+                    <a href="{% url 'lead_detail' p.id %}" title="Open lead"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></a>
+                    {% if p.email %}<a href="{% url 'compose' %}?place={{ p.id }}" title="Send an email"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></a>{% else %}<span title="No email"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span>{% endif %}
+                    {% if p.phone %}<a href="{{ p.whatsapp_link }}" target="_blank" rel="noopener" title="WhatsApp" style="color:#16a34a;"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.5-3.9-4.7-4.1-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.7 1.2 1.6 2 1.1 1 2 1.3 2.3 1.4.3.2.5.1.6 0l.9-1.1c.2-.3.4-.2.7-.1l2 1c.3.1.5.2.5.3.1.1.1.6-.1 1.2Z"/></svg></a>{% else %}<span title="No phone"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="9"/></svg></span>{% endif %}
+                    {% if p.website %}<a href="{{ p.website }}" target="_blank" rel="noopener" title="Website"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></a>{% endif %}
+                </div></td>
             </tr>
         {% endfor %}
         </tbody>
     </table>
     </div>
-    <div class="pagination">
-        {% if page.has_previous %}<a href="?page=1&{{ request.GET.urlencode }}">«</a>
-        <a href="?page={{ page.previous_page_number }}&{{ request.GET.urlencode }}">←</a>{% endif %}
-        <span class="current">{{ page.number }} / {{ page.paginator.num_pages }}</span>
-        {% if page.has_next %}<a href="?page={{ page.next_page_number }}&{{ request.GET.urlencode }}">→</a>
-        <a href="?page={{ page.paginator.num_pages }}&{{ request.GET.urlencode }}">»</a>{% endif %}
+    <div class="ui-foot">
+        <span class="ui-muted">Showing {{ page.start_index }}–{{ page.end_index }} of {{ total_filtered }} leads</span>
+        {% if page.has_other_pages %}
+        <nav class="ui-pager" aria-label="Pages">
+            <a href="?{% if qs %}{{ qs }}&{% endif %}page=1" class="{% if page.number == 1 %}off{% endif %}" aria-label="First page">«</a>
+            <a href="?{% if qs %}{{ qs }}&{% endif %}page={% if page.has_previous %}{{ page.previous_page_number }}{% else %}1{% endif %}" class="{% if not page.has_previous %}off{% endif %}" aria-label="Previous page">‹</a>
+            {% if page_window.0 > 1 %}<span class="gap">…</span>{% endif %}
+            {% for n in page_window %}{% if n == page.number %}<span class="cur">{{ n }}</span>{% else %}<a href="?{% if qs %}{{ qs }}&{% endif %}page={{ n }}">{{ n }}</a>{% endif %}{% endfor %}
+            {% if page.number|add:2 < page.paginator.num_pages %}<span class="gap">…</span>{% endif %}
+            <a href="?{% if qs %}{{ qs }}&{% endif %}page={% if page.has_next %}{{ page.next_page_number }}{% else %}{{ page.number }}{% endif %}" class="{% if not page.has_next %}off{% endif %}" aria-label="Next page">›</a>
+            <a href="?{% if qs %}{{ qs }}&{% endif %}page={{ page.paginator.num_pages }}" class="{% if not page.has_next %}off{% endif %}" aria-label="Last page">»</a>
+        </nav>
+        {% endif %}
+        <label class="ui-perpage">Rows per page
+            <select class="ui-select" onchange="const f=document.getElementById('dxFilter'); f.per_page.value=this.value; f.submit();">
+                <option value="25" {% if per_page == 25 %}selected{% endif %}>25</option>
+                <option value="50" {% if per_page == 50 %}selected{% endif %}>50</option>
+                <option value="100" {% if per_page == 100 %}selected{% endif %}>100</option>
+            </select>
+        </label>
     </div>
     {% else %}
-        <div class="empty">
-            <div class="empty-icon">🔍</div>
-            <h3>No records match</h3>
-            <p>Try adjusting your filters or <a class="link" href="{% url 'dashboard' %}">start a new scrape</a> · <a class="link" href="{% url 'quick_add' %}">add lead manually</a>.</p>
-        </div>
+    <div class="ui-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <b>No leads match these filters</b><a href="{% url 'data_view' %}" style="color:var(--primary);font-weight:600;">Clear filters</a> · <a href="{% url 'quick_add' %}" style="color:var(--primary);font-weight:600;">add a lead by hand</a></div>
     {% endif %}
-</div>
-</form>
+</section>
 
 <script>
-const selAll = document.getElementById('selAll');
-const cbs = document.querySelectorAll('.rcb');
-const bulkBar = document.getElementById('bulkBar');
-const selN = document.getElementById('selN');
-function update() {
-    const n = document.querySelectorAll('.rcb:checked').length;
-    selN.textContent = n;
-    bulkBar.style.display = n > 0 ? 'block' : 'none';
-}
-function clearSel() {
-    cbs.forEach(c => c.checked = false);
-    selAll.checked = false;
-    update();
-}
-selAll && selAll.addEventListener('change', () => {
-    cbs.forEach(c => c.checked = selAll.checked);
-    update();
-});
-cbs.forEach(c => c.addEventListener('change', update));
+(() => {
+    const all = document.getElementById('selAll'), cbs = [...document.querySelectorAll('.rcb')];
+    const bar = document.getElementById('bulkBar'), n = document.getElementById('selN');
+    function update() {
+        const k = cbs.filter(c => c.checked).length;
+        n.textContent = k; bar.hidden = k === 0;
+        cbs.forEach(c => c.closest('tr').classList.toggle('on', c.checked));
+        if (all) { all.checked = k > 0 && k === cbs.length; all.indeterminate = k > 0 && k < cbs.length; }
+    }
+    window.clearSel = () => { cbs.forEach(c => c.checked = false); update(); };
+    all && all.addEventListener('change', () => { cbs.forEach(c => c.checked = all.checked); update(); });
+    cbs.forEach(c => c.addEventListener('change', update));
+})();
 </script>
 {% endblock %}
