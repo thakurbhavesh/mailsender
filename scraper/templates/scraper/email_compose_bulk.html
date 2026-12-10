@@ -100,6 +100,26 @@
     .cs-subject b { color:var(--text); font-weight:600; }
     .cs-frame { width:100%; height:420px; border:1px solid var(--border); border-radius:12px; background:#fff; }
 
+    .cs-tabs { display:flex; gap:4px; padding:4px; background:var(--code-bg); border:1px solid var(--border); border-radius:11px; margin-bottom:14px; width:max-content; max-width:100%; }
+    .cs-tabs a { display:flex; align-items:center; gap:7px; padding:7px 14px; border-radius:8px; font-size:13px; font-weight:600;
+                 color:var(--text-muted); text-decoration:none; transition:background .15s, color .15s; white-space:nowrap; }
+    .cs-tabs a:hover { color:var(--text); }
+    .cs-tabs a.on { background:var(--card); color:var(--text); box-shadow:0 1px 3px rgba(15,23,42,.1); }
+    .cs-tabs .n { font-size:11px; padding:1px 7px; border-radius:999px; background:var(--border); color:var(--text-muted); font-variant-numeric:tabular-nums; }
+    .cs-tabs a.on .n { background:rgba(99,102,241,.14); color:var(--primary); }
+    .cs-sort { height:34px; width:auto; padding:0 30px 0 10px; font-size:13px; border-radius:9px; }
+    .cs-ai { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px; margin:-2px 0 12px;
+             border-radius:10px; font-size:13px; color:var(--text);
+             background:linear-gradient(90deg, rgba(99,102,241,.08), rgba(168,85,247,.08)); border:1px solid rgba(99,102,241,.18); }
+    .cs-ai form { margin:0; }
+    .cs-ai .cs-btn { height:30px; }
+    .cs-ai.busy .cs-btn { pointer-events:none; opacity:.7; }
+    .cs-tag { display:inline-block; font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; margin-left:6px; vertical-align:1px; white-space:nowrap; }
+    .cs-tag.new { background:#dcfce7; color:#166534; }
+    .cs-tag.done { background:#fef3c7; color:#92400e; }
+    :root[data-theme="dark"] .cs-tag.new { background:#064e3b; color:#6ee7b7; }
+    :root[data-theme="dark"] .cs-tag.done { background:#3b2f15; color:#fcd34d; }
+    .cs-links { display:flex; gap:14px; }
     .cs-empty { text-align:center; padding:48px 16px; color:var(--text-muted); }
     .cs-empty svg { width:36px; height:36px; opacity:.5; margin-bottom:8px; }
 </style>
@@ -122,17 +142,43 @@
             <span class="cs-pill">{{ all_count }} {% if has_filters %}matching{% else %}total{% endif %} lead{{ all_count|pluralize }}</span>
         </h2>
 
+        <nav class="cs-tabs" aria-label="Mail status">
+            <a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}mailed=new" class="{% if mailed == 'new' %}on{% endif %}" title="Leads that have never been emailed">New <span class="n">{{ tab_counts.new }}</span></a>
+            <a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}mailed=mailed" class="{% if mailed == 'mailed' %}on{% endif %}" title="Leads already emailed at least once">Already mailed <span class="n">{{ tab_counts.mailed }}</span></a>
+            <a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}mailed=all" class="{% if mailed == 'all' %}on{% endif %}">All <span class="n">{{ tab_counts.all }}</span></a>
+        </nav>
+
+        {% if ungrouped or rules_only %}
+        <div class="cs-ai" id="aiBar">
+            {% if ungrouped %}
+            <span>✨ <b>{{ ungrouped|length }}</b> categor{{ ungrouped|length|pluralize:"y,ies" }} not grouped yet{% if not groups %} — let AI sort them into a few clean groups{% endif %}.</span>
+            {% else %}
+            <span>✨ <b>{{ rules_only }}</b> categor{{ rules_only|pluralize:"y,ies" }} sorted by keyword rules. AI can sort them more precisely.</span>
+            {% endif %}
+            <form method="post" action="{% url 'organize_categories' %}" onsubmit="document.getElementById('aiBar').classList.add('busy'); this.querySelector('button').lastChild.textContent=' Sorting…';">
+                {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button type="submit" class="cs-btn soft"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.9 5.6L19.5 9.5l-5.6 1.9L12 17l-1.9-5.6L4.5 9.5l5.6-1.9Z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9Z"/></svg> Sort with AI</button>
+            </form>
+        </div>
+        {% endif %}
+
         <form method="get" id="filterForm">
+            <input type="hidden" name="mailed" value="{{ mailed }}">
             <div class="cs-search">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
                 <input class="cs-input" type="search" name="q" value="{{ q }}" placeholder="Search name, email or address…" aria-label="Search leads">
             </div>
             <div class="cs-filters">
-                <select class="cs-select" name="category" aria-label="Category">
+                <select class="cs-select" name="cat" aria-label="Category" onchange="this.form.submit()">
                     <option value="">All Categories</option>
-                    {% for c in categories %}<option value="{{ c }}" {% if c == category %}selected{% endif %}>{{ c }}</option>{% endfor %}
+                    {% if groups %}<optgroup label="Groups">
+                    {% for g, n in groups %}<option value="g:{{ g }}" {% if cat == 'g:'|add:g %}selected{% endif %}>{{ g }} ({{ n }})</option>{% endfor %}
+                    </optgroup>{% endif %}
+                    {% if ungrouped %}<optgroup label="Not grouped yet">
+                    {% for c, n in ungrouped %}<option value="c:{{ c }}" {% if cat == 'c:'|add:c %}selected{% endif %}>{{ c }} ({{ n }})</option>{% endfor %}
+                    </optgroup>{% endif %}
                 </select>
-                <select class="cs-select" name="lead_status" aria-label="Lead status">
+                <select class="cs-select" name="lead_status" aria-label="Lead status" onchange="this.form.submit()">
                     <option value="">All Statuses</option>
                     {% for v,l in status_choices %}<option value="{{ v }}" {% if v == lead_status %}selected{% endif %}>{{ l }}</option>{% endfor %}
                 </select>
@@ -154,6 +200,11 @@
                     Reset
                 </a>
                 {% endif %}
+                <select class="cs-select cs-sort" name="sort" aria-label="Sort" onchange="this.form.submit()">
+                    <option value="score" {% if sort == 'score' %}selected{% endif %}>Best score first</option>
+                    <option value="newest" {% if sort == 'newest' %}selected{% endif %}>Newest added first</option>
+                    {% if mailed != 'new' %}<option value="recent_mail" {% if sort == 'recent_mail' %}selected{% endif %}>Recently mailed first</option>{% endif %}
+                </select>
                 {% if page.object_list %}<span class="cs-selcount" aria-live="polite"><b id="selCount">0</b> selected</span>{% endif %}
             </div>
         </form>
@@ -169,7 +220,7 @@
                     <tr>
                         <td><input type="checkbox" form="sendForm" name="place_ids" value="{{ p.id }}" class="rcp" aria-label="Select {{ p.name }}"
                             data-name="{{ p.name }}" data-category="{{ p.category }}" data-address="{{ p.address }}" data-phone="{{ p.phone }}" data-website="{{ p.website }}" data-rating="{{ p.rating|default_if_none:'' }}"></td>
-                        <td><div class="cs-name" title="{{ p.name }}">{{ p.name }}</div><div class="cs-mail">{{ p.email }}</div></td>
+                        <td><div class="cs-name" title="{{ p.name }}">{{ p.name }}</div><div class="cs-mail">{{ p.email }}{% if p.last_mailed %}<span class="cs-tag done" title="Last mailed {{ p.last_mailed|date:'d M Y, H:i' }}">Mailed {{ p.last_mailed|date:'j M' }}</span>{% elif mailed != 'new' %}<span class="cs-tag new">New</span>{% endif %}</div></td>
                         <td><span class="score-pill score-{% if p.lead_score >= 70 %}hi{% elif p.lead_score >= 40 %}md{% else %}lo{% endif %}">{{ p.lead_score }}</span></td>
                         <td class="cs-cat" title="{{ p.category }}">{{ p.category|default:"—"|truncatechars:24 }}</td>
                     </tr>
@@ -187,7 +238,7 @@
         {% else %}
         <div class="cs-empty">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
-            <div style="font-weight:600;color:var(--text);">No leads with an email match these filters</div>
+            <div style="font-weight:600;color:var(--text);">{% if mailed == 'new' and tab_counts.mailed %}Every lead here has already been mailed{% else %}No leads with an email match these filters{% endif %}</div>
             {% if has_filters %}<a href="{% url 'compose_bulk' %}" class="cs-link">Clear filters</a>{% endif %}
         </div>
         {% endif %}
@@ -216,10 +267,13 @@
             <select class="cs-select" name="template_id" form="sendForm" id="tplSelect" required aria-label="Template">
                 <option value="">— Select Template —</option>
                 {% for t in templates %}
-                    <option value="{{ t.id }}" data-subject="{{ t.subject }}" data-body="{{ t.body_html }}">{{ t.name }}</option>
+                    <option value="{{ t.id }}" {% if preselect_template == t.id|stringformat:'d' %}selected{% endif %} data-subject="{{ t.subject }}" data-body="{{ t.body_html }}">{{ t.name }}</option>
                 {% endfor %}
             </select>
-            {% if not IS_EMAIL_MARKETER %}<a href="{% url 'email_template_new' %}" class="cs-link">+ Create new template</a>{% endif %}
+            <div class="cs-links">
+                <a href="{% url 'email_template_new' %}" class="cs-link">+ New template</a>
+                <a href="{% url 'email_templates' %}" class="cs-link">Manage templates</a>
+            </div>
         </section>
 
         <section class="cs-card">

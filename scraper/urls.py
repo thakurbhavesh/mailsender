@@ -62,6 +62,7 @@ urlpatterns = [
     path('email/templates/restore-defaults/', email_views.restore_default_templates, name='restore_default_templates'),
     path('email/compose/', email_views.compose, name='compose'),
     path('email/compose/bulk/', email_views.compose_bulk, name='compose_bulk'),
+    path('email/categories/organize/', email_views.organize_categories, name='organize_categories'),
     path('email/send/', email_views.send_single, name='email_send_single'),
     path('email/send/bulk/', email_views.send_bulk, name='email_send_bulk'),
     path('email/history/', email_views.email_history, name='email_history'),

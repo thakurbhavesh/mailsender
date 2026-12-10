@@ -309,3 +309,80 @@ def usage_stats(model_id=None, days=1):
         'output_tokens': agg['out'] or 0,
         'total_tokens': agg['total'] or 0,
     }
+
+
+def group_categories(raw_categories, existing_groups=()):
+    """Ask Gemini to sort raw business categories into a few broad groups.
+
+    Returns ({raw: group}, error). Only keys from raw_categories come back, so a
+    hallucinated category can never be written.
+    """
+    import json, re
+    raw_categories = [c for c in raw_categories if c]
+    if not raw_categories:
+        return {}, None
+    existing = ', '.join(sorted(set(existing_groups))) or '(none yet)'
+    prompt = f"""You organise business categories for a B2B email outreach tool.
+Put each raw category below into ONE broad group.
+
+Rules:
+- Use at most 12 groups in total, including the existing ones. Reuse an existing group whenever it fits.
+- Group names: 1-3 words, Title Case, plain English, e.g. "Software & IT", "Education", "Marketing & Design",
+  "Finance & Legal", "Food & Hospitality", "Healthcare", "Retail", "Manufacturing", "Real Estate", "Events".
+- Anything meaningless, numeric or garbled goes to "Other".
+- Reply with ONLY a JSON object mapping each raw category, spelled exactly as given, to its group. No commentary.
+
+Existing groups: {existing}
+
+Raw categories:
+{json.dumps(raw_categories, ensure_ascii=False)}"""
+    text, err, _ = _generate(prompt, kind='category_group')
+    if err:
+        return {}, err
+    m = re.search(r'\{.*\}', text or '', re.S)
+    if not m:
+        return {}, 'AI reply was not JSON.'
+    try:
+        data = json.loads(m.group(0))
+    except ValueError:
+        return {}, 'AI reply was not valid JSON.'
+    wanted = set(raw_categories)
+    out = {}
+    for raw, group in data.items():
+        if raw in wanted and isinstance(group, str) and group.strip():
+            out[raw] = group.strip()[:60]
+    return out, None
+
+
+# Fallback when Gemini is unavailable: first matching rule wins, so order matters
+# (a "Computer training school" is Education, a "Computer store" is Retail).
+_CATEGORY_RULES = [
+    ('Education', ('college', 'university', 'school', 'institute', 'coaching', 'training', 'education',
+                   'library', 'tuition', 'academy')),
+    ('Events & Weddings', ('wedding', 'banquet', 'event', 'marriage')),
+    ('Food & Hospitality', ('restaurant', 'cafe', 'bakery', 'cake', 'pub', 'hotel', 'motel', 'guest house',
+                            'food', 'catering', 'dhaba', 'sweet')),
+    ('Retail', ('store', 'shop', 'mart', 'retail', 'boutique', 'showroom')),
+    ('Marketing & Design', ('marketing', 'advertis', 'branding', 'design', 'graphic', 'video', 'animation',
+                            'media', 'seo', 'printing')),
+    ('Software & IT', ('software', 'computer', 'web', 'hosting', 'network', 'security', 'technology',
+                       'automation', 'electronic', 'it ', 'digital', 'app ', 'research', 'tech')),
+    ('Finance & Legal', ('account', 'bookkeep', 'payroll', 'invest', 'legal', 'lawyer', 'advocate', 'tax',
+                         'finance', 'insurance', 'bank', 'chartered')),
+    ('Real Estate', ('real estate', 'property', 'builder', 'construction', 'architect')),
+    ('Manufacturing & Industry', ('manufactur', 'industrial', 'fmcg', 'equipment', 'factory', 'engineering',
+                                  'supplier', 'export')),
+    ('Healthcare', ('hospital', 'clinic', 'doctor', 'dental', 'pharma', 'medical', 'health', 'diagnostic')),
+    ('Business Services', ('consult', 'bpo', 'business', 'corporate', 'office', 'human resource', 'typist',
+                           'staffing', 'recruit', 'agency', 'service')),
+]
+
+
+def rule_group(raw):
+    text = ' ' + (raw or '').lower() + ' '
+    if not any(ch.isalpha() for ch in text):
+        return 'Other'
+    for group, words in _CATEGORY_RULES:
+        if any(w in text for w in words):
+            return group
+    return 'Other'

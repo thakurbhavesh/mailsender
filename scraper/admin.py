@@ -79,3 +79,14 @@ class CallLogAdmin(admin.ModelAdmin):
     list_filter = ('outcome', 'caller')
     search_fields = ('place__name', 'caller__username', 'notes')
     raw_id_fields = ('place', 'caller', 'assignment')
+
+
+from .models import CategoryGroup
+
+
+@admin.register(CategoryGroup)
+class CategoryGroupAdmin(admin.ModelAdmin):
+    list_display = ('raw', 'group', 'source')
+    list_editable = ('group',)
+    list_filter = ('group',)
+    search_fields = ('raw', 'group')

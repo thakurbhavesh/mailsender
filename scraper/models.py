@@ -240,6 +240,25 @@ class EmailTemplate(models.Model):
         return subject, body
 
 
+class CategoryGroup(models.Model):
+    """Maps a raw scraped category ("College of agriculture") to a broad group ("Education").
+
+    Filled by Gemini so the send screen offers a dozen clean groups instead of
+    every spelling Google Maps and JustDial produce. Editable in Django admin.
+    """
+    raw = models.CharField(max_length=200, unique=True)
+    group = models.CharField(max_length=60, db_index=True)
+    source = models.CharField(max_length=10, default='ai',
+                              choices=[('ai', 'AI'), ('rules', 'Keyword rules'), ('manual', 'Manual')])
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['group', 'raw']
+
+    def __str__(self):
+        return f"{self.raw} → {self.group}"
+
+
 class GeminiSetting(models.Model):
     """Google Gemini API settings (singleton)."""
     api_key = models.CharField(max_length=200, blank=True, default='')

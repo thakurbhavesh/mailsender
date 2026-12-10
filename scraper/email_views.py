@@ -5,9 +5,9 @@ from django.contrib import messages
 from django.views.decorators.http import require_POST
 from django.urls import reverse
 from django.core.paginator import Paginator
-from django.db.models import Count, Q
+from django.db.models import Count, Q, Max
 
-from .models import EmailAccount, EmailTemplate, EmailLog, Place
+from .models import EmailAccount, EmailTemplate, EmailLog, Place, CategoryGroup, SequenceStep
 from .email_service import (
     send_one, send_test_email, send_bulk_async,
     get_default_account, seed_default_templates,
@@ -130,6 +130,12 @@ def template_form(request, template_id=None):
 @require_POST
 def template_delete(request, template_id):
     t = get_object_or_404(EmailTemplate, id=template_id)
+    # Sequence steps cascade on delete — refuse rather than silently gut a drip campaign.
+    used = SequenceStep.objects.filter(template=t).count()
+    if used:
+        messages.error(request, f'"{t.name}" is used in {used} drip sequence step{"s" if used != 1 else ""}. '
+                                'Remove it from those sequences first, or untick Active to hide it.')
+        return redirect('email_templates')
     t.delete()
     messages.success(request, 'Template deleted.')
     return redirect('email_templates')
@@ -222,19 +228,54 @@ def send_bulk(request):
     return redirect('email_history')
 
 
+def _category_options():
+    """Grouped category choices for the send screen.
+
+    Returns (groups, ungrouped): groups is [(name, count)], ungrouped is the raw
+    categories AI has not sorted yet, [(raw, count)].
+    """
+    raw_counts = dict(
+        Place.objects.exclude(email='').exclude(category='').order_by()
+        .values('category').annotate(n=Count('id')).values_list('category', 'n')
+    )
+    mapping = dict(CategoryGroup.objects.values_list('raw', 'group'))
+    groups, ungrouped = {}, []
+    for raw, n in raw_counts.items():
+        if raw in mapping:
+            groups[mapping[raw]] = groups.get(mapping[raw], 0) + n
+        else:
+            ungrouped.append((raw, n))
+    groups = sorted(groups.items(), key=lambda g: (g[0] == 'Other', -g[1]))
+    return groups, sorted(ungrouped, key=lambda c: -c[1])
+
+
+def _rules_only_count():
+    return CategoryGroup.objects.filter(source='rules').count()
+
+
 def compose_bulk(request):
     """Pick recipients with filters, then send."""
     q = request.GET.get('q', '').strip()
-    category = request.GET.get('category', '').strip()
+    cat = request.GET.get('cat', '').strip()            # "g:<group>" or "c:<raw category>"
+    if not cat and request.GET.get('category'):          # old links
+        cat = 'c:' + request.GET['category'].strip()
     job_id = request.GET.get('job', '').strip()
     min_score = request.GET.get('min_score', '').strip()
     status = request.GET.get('lead_status', '').strip()
+    mailed = request.GET.get('mailed', 'new')
+    if mailed not in ('new', 'mailed', 'all'):
+        mailed = 'new'
+    sort = request.GET.get('sort', 'score')
 
-    places = Place.objects.exclude(email='').select_related('job')
+    places = (Place.objects.exclude(email='').select_related('job')
+              .annotate(last_mailed=Max('emails__sent_at', filter=Q(emails__status='sent'))))
     if q:
         places = places.filter(Q(name__icontains=q) | Q(email__icontains=q) | Q(address__icontains=q))
-    if category:
-        places = places.filter(category__iexact=category)
+    if cat.startswith('g:'):
+        raws = CategoryGroup.objects.filter(group=cat[2:]).values_list('raw', flat=True)
+        places = places.filter(category__in=list(raws))
+    elif cat.startswith('c:'):
+        places = places.filter(category__iexact=cat[2:])
     if job_id:
         places = places.filter(job_id=job_id)
     if status:
@@ -245,28 +286,96 @@ def compose_bulk(request):
         except ValueError:
             pass
 
-    places = places.order_by('-lead_score', '-created_at')
+    # Counts for the New / Mailed / All tabs reflect the other filters.
+    tab_counts = places.aggregate(
+        all=Count('id', distinct=True),
+        mailed=Count('id', filter=Q(emails__status='sent'), distinct=True),
+    )
+    tab_counts['new'] = tab_counts['all'] - tab_counts['mailed']
+    if mailed == 'new':
+        places = places.filter(last_mailed__isnull=True)
+    elif mailed == 'mailed':
+        places = places.filter(last_mailed__isnull=False)
+
+    if sort == 'newest':
+        places = places.order_by('-created_at')
+    elif sort == 'recent_mail' and mailed != 'new':
+        places = places.order_by('-last_mailed')
+    else:
+        sort = 'score'
+        places = places.order_by('-lead_score', '-created_at')
     paginator = Paginator(places, 50)
     page = paginator.get_page(request.GET.get('page'))
 
     accounts = EmailAccount.objects.filter(is_active=True)
     templates = EmailTemplate.objects.filter(is_active=True)
     default_acc = get_default_account()
-    categories = sorted(set(Place.objects.exclude(category='').values_list('category', flat=True)))
+    groups, ungrouped = _category_options()
     params = request.GET.copy()
     params.pop('page', None)
+    tab_params = params.copy()
+    tab_params.pop('mailed', None)
+    tab_params.pop('category', None)
 
     return render(request, 'scraper/email_compose_bulk.html', {
         'qs': params.urlencode(),
-        'has_filters': any([q, category, job_id, min_score, status]),
-        'page': page, 'all_count': places.count(),
+        'tab_qs': tab_params.urlencode(),
+        'has_filters': any([q, cat, job_id, min_score, status]),
+        'page': page, 'all_count': paginator.count,
+        'tab_counts': tab_counts, 'mailed': mailed, 'sort': sort,
         'accounts': accounts, 'templates': templates,
         'default_account': default_acc,
-        'categories': categories,
-        'q': q, 'category': category, 'job_id': job_id,
+        'groups': groups, 'ungrouped': ungrouped, 'cat': cat, 'rules_only': _rules_only_count(),
+        'q': q, 'job_id': job_id,
         'min_score': min_score, 'lead_status': status,
         'status_choices': Place.LEAD_STATUS_CHOICES,
+        'preselect_template': request.GET.get('template', ''),
     })
+
+
+@require_POST
+def organize_categories(request):
+    """Let Gemini sort raw categories into broad groups. Only unsorted ones by default."""
+    from .ai_service import group_categories
+    redo = request.POST.get('redo') == '1'
+    from .ai_service import rule_group
+    nxt = request.POST.get('next') or ''
+    if not nxt.startswith('/'):
+        nxt = reverse('compose_bulk')
+    # order_by() clears Place's default ordering, which would otherwise defeat distinct().
+    raws = set(Place.objects.exclude(email='').exclude(category='')
+               .order_by().values_list('category', flat=True).distinct())
+    # Re-sort anything not yet grouped, plus anything only the keyword rules have sorted.
+    keep = set(CategoryGroup.objects.exclude(source='rules').values_list('raw', flat=True))
+    raws = sorted(r for r in raws if r not in keep)
+    if not raws:
+        messages.info(request, 'All categories are already grouped by AI.')
+        return redirect(nxt)
+    existing = list(CategoryGroup.objects.exclude(source='rules')
+                    .order_by().values_list('group', flat=True).distinct())
+
+    mapping, error = {}, None
+    for i in range(0, len(raws), 120):
+        part, err = group_categories(raws[i:i + 120], existing + sorted(set(mapping.values())))
+        if err:
+            error = err
+            break
+        mapping.update(part)
+    for raw, group in mapping.items():
+        CategoryGroup.objects.update_or_create(raw=raw, defaults={'group': group, 'source': 'ai'})
+    # Whatever AI didn't cover still gets a sensible group from the keyword rules.
+    leftover = [r for r in raws if r not in mapping]
+    for raw in leftover:
+        CategoryGroup.objects.update_or_create(raw=raw, defaults={'group': rule_group(raw), 'source': 'rules'})
+
+    if mapping:
+        messages.success(request, f'✨ AI sorted {len(mapping)} categories into {len(set(mapping.values()))} groups.')
+    if leftover:
+        why = 'Gemini refused the request — check the API key in AI Settings.' if error and '403' in error \
+            else (f'AI unavailable: {error[:120]}' if error else 'AI skipped some.')
+        messages.warning(request, f'{why} Sorted {len(leftover)} categories with built-in keyword rules instead; '
+                                  f'press "Sort with AI" again once AI works.')
+    return redirect(nxt)
 
 
 # ─── History ───────────────────────────────────────────────
