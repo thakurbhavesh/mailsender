@@ -1,0 +1,1 @@
+{% if v is None %}<span class="db-chg flat" title="No earlier data to compare">—</span>{% elif v > 0 %}<span class="db-chg up" title="vs the previous period">↑ {{ v }}%</span>{% elif v < 0 %}<span class="db-chg down" title="vs the previous period">↓ {{ v|stringformat:'d'|cut:'-' }}%</span>{% else %}<span class="db-chg flat">0%</span>{% endif %}

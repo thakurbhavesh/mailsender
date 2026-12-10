@@ -22,11 +22,11 @@ class EmailMarketerTests(TestCase):
                                 status='sent', sent_at=timezone.now())
 
     def test_only_email_pages_are_reachable(self):
-        for path in ['/email/compose/bulk/', '/email/history/', '/email/templates/', '/email/templates/new/']:
+        for path in ['/email/dashboard/', '/email/dashboard/?range=today', '/email/dashboard/?range=custom&from=2026-01-01&to=2026-02-01', '/email/compose/bulk/', '/email/history/', '/email/templates/', '/email/templates/new/']:
             self.assertEqual(self.client.get(path).status_code, 200, path)
         for path in ['/', '/data/', '/email/accounts/', '/admin-panel/calling/members/', '/export/csv/']:
             r = self.client.get(path)
-            self.assertEqual((r.status_code, r['Location']), (302, '/email/compose/bulk/'), path)
+            self.assertEqual((r.status_code, r['Location']), (302, '/email/dashboard/'), path)
 
     def test_new_tab_hides_already_mailed(self):
         html = self.client.get('/email/compose/bulk/').content.decode()
@@ -80,3 +80,10 @@ class EmailMarketerTests(TestCase):
         EmailLog.objects.update(opened_count=1)
         html = self.client.get('/email/history/?status=opened').content.decode()
         self.assertIn('b@mailed.test', html)
+
+    def test_dashboard_counts_todays_send(self):
+        r = self.client.get('/email/dashboard/?range=today')
+        self.assertEqual(r.context['cur']['sent'], 1)
+        self.assertEqual(sum(p['sent'] for p in r.context['series']), 1)
+        self.assertEqual(len(r.context['series']), 24)        # hourly buckets for one day
+        self.assertEqual(self.client.get('/route/')['Location'], '/email/dashboard/')

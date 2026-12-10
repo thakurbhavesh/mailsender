@@ -67,7 +67,7 @@
         :root[data-theme="dark"] .pagination a, :root[data-theme="dark"] .pagination span { background:var(--card); border-color:var(--border); color:var(--text); }
         :root[data-theme="dark"] .btn-secondary { background:var(--card); color:var(--text); border-color:var(--border); }
         :root[data-theme="dark"] .btn-secondary:hover { background:var(--card-hover); border-color:#475569; }
-        :root[data-theme="dark"] .topbar h1 { background:linear-gradient(135deg,#e2e8f0,#a5b4fc) !important; -webkit-background-clip:text; background-clip:text; color:transparent; }
+        :root[data-theme="dark"] .topbar h1 { background-image:linear-gradient(135deg,#e2e8f0,#a5b4fc) !important; -webkit-background-clip:text; background-clip:text; color:transparent; }
         :root[data-theme="dark"] .user-card { background:var(--card); border-color:var(--border); }
         :root[data-theme="dark"] thead { background:var(--table-head); }
         :root[data-theme="dark"] tbody tr:hover { background:var(--card-hover); }
@@ -389,6 +389,32 @@
             letter-spacing: 0;
         }
         :root[data-theme="dark"] .nav .nav-badge { background: #450a0a; color: #fca5a5; }
+
+        /* ── Email-marketer sidebar: deep violet ── */
+        .sidebar.mkt { background: radial-gradient(120% 50% at 0% 100%, rgba(139,92,246,.35), transparent 60%),
+                       linear-gradient(180deg, #2a1a6e 0%, #1f155a 55%, #170f45 100%) !important;
+                       color: #ece9ff; border-right: none; }
+        .sidebar.mkt .brand { border-bottom-color: rgba(255,255,255,.10); cursor: default; }
+        .sidebar.mkt .brand:hover { background: transparent; }
+        .sidebar.mkt .brand-logo { background: linear-gradient(135deg,#8b5cf6,#6366f1); box-shadow: 0 6px 16px -6px rgba(139,92,246,.9); }
+        .sidebar.mkt .brand-logo svg { width: 18px; height: 18px; }
+        .sidebar.mkt .brand-text { color: #fff; font-weight: 800; }
+        .sidebar.mkt .brand-sub { color: rgba(236,233,255,.65); }
+        .sidebar.mkt .brand-chev { display: none; }
+        .sidebar.mkt .sb-search input { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.10); color: #fff; }
+        .sidebar.mkt .sb-search input::placeholder { color: rgba(236,233,255,.5); }
+        .sidebar.mkt .sb-search-icon, .sidebar.mkt .sb-kbd { color: rgba(236,233,255,.55); }
+        .sidebar.mkt .sb-kbd { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.12); }
+        .sidebar.mkt .nav a, .sidebar.mkt .nav .nav-toggle { color: rgba(236,233,255,.78); }
+        .sidebar.mkt .nav .ico { color: rgba(236,233,255,.7); }
+        .sidebar.mkt .nav a:hover, .sidebar.mkt .nav .nav-toggle:hover { background: rgba(255,255,255,.08); color: #fff; }
+        .sidebar.mkt .nav a.active { background: linear-gradient(135deg,#7c5cff,#5b3df5); color: #fff;
+                                     box-shadow: 0 8px 20px -8px rgba(124,92,255,.9); }
+        .sidebar.mkt .nav a.active .ico { filter: none; color: #fff; }
+        .sidebar.mkt .nav-divider { background: rgba(255,255,255,.10); border-color: rgba(255,255,255,.10); }
+        .sidebar.mkt .nav .nav-badge { background: #f43f5e; color: #fff; border-radius: 999px; }
+        .sidebar.mkt .nav-danger { color: rgba(236,233,255,.78) !important; }
+        .sidebar.mkt .sb-foot { margin-top: auto; padding: 14px 12px 4px; font-size: 11px; color: rgba(236,233,255,.45); text-align: center; }
         .nav .nav-tag {
             margin-left: auto;
             font-size: 10px; font-weight: 700; letter-spacing: 0.4px;
@@ -775,12 +801,18 @@
 </head>
 <body>
 <div class="layout">
-    <aside class="sidebar" id="sbNav">
+    <aside class="sidebar{% if IS_EMAIL_MARKETER %} mkt{% endif %}" id="sbNav">
         <!-- Top user card -->
         <div class="brand" {% if not IS_EMAIL_MARKETER %}onclick="window.location='/admin/'"{% endif %}>
+            {% if IS_EMAIL_MARKETER %}
+            <div class="brand-logo"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.6 10.3 20.4 3.1c.8-.3 1.6.5 1.3 1.3l-7.2 17.8c-.3.8-1.5.8-1.8 0l-2.6-6.5a1 1 0 0 0-.5-.5l-6.5-2.6c-.8-.3-.8-1.5 0-1.8Z"/></svg></div>
+            <div class="brand-info">
+                <div class="brand-text">LeadHunt</div>
+            {% else %}
             <div class="brand-logo">{{ user.username|first|upper|default:'🎯' }}</div>
             <div class="brand-info">
                 <div class="brand-text">{{ user.username|default:'LeadHunt' }}</div>
+            {% endif %}
                 <span class="brand-sub">{% if user.is_superuser %}Super Admin{% elif user.is_staff %}Staff{% elif IS_EMAIL_MARKETER %}Email Marketer{% else %}{{ user.email|default:'Member' }}{% endif %}</span>
             </div>
             <span class="brand-chev">
@@ -803,6 +835,9 @@
         <!-- ━━━━━━ MAIN NAV — daily work first, setup last ━━━━━━ -->
         {% if IS_EMAIL_MARKETER %}
         <nav class="nav">
+            <a href="{% url 'email_dashboard' %}" class="sb-item {% if request.resolver_match.url_name == 'email_dashboard' %}active{% endif %}">
+                <span class="ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/></svg></span> Dashboard
+            </a>
             <a href="{% url 'compose_bulk' %}" class="sb-item {% if 'compose' in request.resolver_match.url_name %}active{% endif %}">
                 <span class="ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></span> Leads &amp; Send
             </a>
@@ -858,6 +893,7 @@
                     <span class="chev"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3,4.5 6,7.5 9,4.5"/></svg></span>
                 </button>
                 <div class="nav-sub">
+                    <a href="{% url 'email_dashboard' %}" class="{% if request.resolver_match.url_name == 'email_dashboard' %}active{% endif %}">Email Dashboard</a>
                     <a href="{% url 'compose_bulk' %}" class="{% if 'compose' in request.resolver_match.url_name %}active{% endif %}">Compose & Send</a>
                     <a href="{% url 'sequences_list' %}" class="{% if 'sequence' in request.resolver_match.url_name or 'step' in request.resolver_match.url_name %}active{% endif %}">Drip Sequences</a>
                     <a href="{% url 'social_outreach' %}" class="{% if 'social' in request.resolver_match.url_name %}active{% endif %}">Social Outreach</a>
@@ -951,6 +987,7 @@
                 </button>
             </form>
         </nav>
+        {% if IS_EMAIL_MARKETER %}<div class="sb-foot">© {% now "Y" %} LeadHunt · Email Marketer</div>{% endif %}
     </aside>
     <div class="sb-backdrop" id="sbBackdrop"></div>
 

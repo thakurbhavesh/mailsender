@@ -37,6 +37,7 @@ CALLER_ALLOWED_PREFIXES = (
 # Email marketers see the lead list and send mail — nothing else.
 # Exact paths (regex) so SMTP accounts, template editing and suppressions stay admin-only.
 EMAIL_MARKETER_ALLOWED = [re.compile(p) for p in (
+    r'^/email/dashboard/$',
     r'^/email/compose/$',
     r'^/email/compose/bulk/$',
     r'^/email/send/$',
@@ -105,7 +106,7 @@ class LoginRequiredMiddleware:
                 logout(request)
                 return redirect('login')
             if not any(p.match(path) for p in EMAIL_MARKETER_ALLOWED):
-                return redirect('compose_bulk')
+                return redirect('email_dashboard')
             return self.get_response(request)
 
         # === Caller hitting admin routes ===
