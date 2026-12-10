@@ -26,6 +26,7 @@
                 <div class="ui-muted">{{ log.template.name|default:"Custom message" }}</div>
             </div>
             <div class="tools">
+                {% if log.is_test %}<span class="ui-pill violet">Test send</span>{% endif %}
                 {% if log.bounced %}<span class="ui-pill red dot">Bounced</span>
                 {% elif log.status == 'sent' %}<span class="ui-pill green dot">Delivered</span>
                 {% elif log.status == 'failed' %}<span class="ui-pill red dot">Failed</span>

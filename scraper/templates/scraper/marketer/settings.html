@@ -1,0 +1,36 @@
+{% extends 'scraper/base.html' %}
+{% block title %}Settings — LeadHunt{% endblock %}
+{% block heading %}<span class="ui-h-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></span>Settings{% endblock %}
+{% block subheading %}Your profile and password{% endblock %}
+{% block content %}
+{% include 'scraper/_ui.html' %}
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;align-items:start;">
+    <section class="ui-card">
+        <div class="ui-card-head"><h2><span class="ui-tile"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0Z"/></svg></span>Profile</h2></div>
+        <form method="post">{% csrf_token %}<input type="hidden" name="form" value="profile">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px;">
+                <div><label class="ui-label" for="fn">First name</label><input class="ui-input" id="fn" name="first_name" value="{{ user.first_name }}" maxlength="150"></div>
+                <div><label class="ui-label" for="ln">Last name</label><input class="ui-input" id="ln" name="last_name" value="{{ user.last_name }}" maxlength="150"></div>
+            </div>
+            <div style="margin-bottom:6px;"><label class="ui-label" for="em">Your email</label><input class="ui-input" id="em" type="email" name="email" value="{{ user.email }}"></div>
+            <p class="ui-hint" style="margin-bottom:14px;">Used as the default address for test emails. The greeting on your dashboard uses your name.</p>
+            <dl class="ui-kv" style="margin-bottom:16px;"><dt>Username</dt><dd>{{ user.username }}</dd><dt>Role</dt><dd>Email Marketer</dd></dl>
+            <button class="ui-btn primary" type="submit">Save profile</button>
+        </form>
+    </section>
+    <section class="ui-card">
+        <div class="ui-card-head"><h2><span class="ui-tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>Change password</h2></div>
+        <form method="post" autocomplete="off">{% csrf_token %}<input type="hidden" name="form" value="password">
+            <div style="margin-bottom:12px;"><label class="ui-label" for="op">Current password</label><input class="ui-input" id="op" type="password" name="old" required autocomplete="current-password"></div>
+            <div style="margin-bottom:12px;"><label class="ui-label" for="np">New password</label><input class="ui-input" id="np" type="password" name="new1" required minlength="8" autocomplete="new-password"></div>
+            <div style="margin-bottom:16px;"><label class="ui-label" for="np2">New password again</label><input class="ui-input" id="np2" type="password" name="new2" required minlength="8" autocomplete="new-password"></div>
+            <button class="ui-btn primary" type="submit">Change password</button>
+        </form>
+    </section>
+    <section class="ui-card">
+        <div class="ui-card-head"><h2><span class="ui-tile"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 2v4M15 2v4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M6 6h12v5a6 6 0 0 1-12 0Z"/></svg></span>Sending &amp; AI</h2></div>
+        <p class="ui-muted" style="font-size:13.5px;line-height:1.6;margin:0 0 14px;">Gmail accounts, daily limits and the Gemini / Groq keys live on the Integrations page.</p>
+        <a href="{% url 'email_integrations' %}" class="ui-btn soft">Open Integrations →</a>
+    </section>
+</div>
+{% endblock %}

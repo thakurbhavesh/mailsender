@@ -35,6 +35,7 @@
         <a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}status=opened" class="{% if status == 'opened' %}on{% endif %}">Opened <span class="n">{{ stats.opened }}</span></a>
         <a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}status=clicked" class="{% if status == 'clicked' %}on{% endif %}">Clicked <span class="n">{{ stats.clicked }}</span></a>
         <a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}status=failed" class="{% if status == 'failed' %}on{% endif %}">Failed <span class="n">{{ stats.failed }}</span></a>
+        {% if stats.tests %}<a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}status=tests" class="{% if status == 'tests' %}on{% endif %}">Tests <span class="n">{{ stats.tests }}</span></a>{% endif %}
         {% if stats.queued %}<a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}status=queued" class="{% if status == 'queued' %}on{% endif %}">Sending <span class="n">{{ stats.queued }}</span></a>{% endif %}
     </nav>
 
@@ -49,7 +50,7 @@
         {% for log in page.object_list %}
             <tr>
                 <td style="min-width:0;">
-                    <div class="ui-strong ui-trunc" title="{{ log.to_name|default:log.to_email }}">{{ log.to_name|default:log.to_email }}</div>
+                    <div class="ui-strong ui-trunc" title="{{ log.to_name|default:log.to_email }}">{% if log.is_test %}<span class="ui-pill violet" style="margin-right:5px;">Test</span>{% endif %}{% if log.is_test %}{{ log.to_email }}{% else %}{{ log.to_name|default:log.to_email }}{% endif %}</div>
                     <div class="ui-muted ui-trunc">{{ log.to_email }}</div>
                 </td>
                 <td style="min-width:0;">

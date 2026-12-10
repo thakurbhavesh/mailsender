@@ -146,6 +146,46 @@ def deliver(account, place, subject, body, template=None, enrollment=None):
     return log
 
 
+def send_test_copy(account, template, to_email, place=None, subject=None, body=None):
+    """Send a campaign email to the marketer's own inbox, exactly as a lead would get it.
+
+    Same personalisation, tracking pixel, tracked links and unsubscribe footer
+    as deliver(), so opens and clicks can be checked before the real send.
+    Marked is_test so campaign stats, lead status and template counts ignore it.
+    """
+    from .email_tracking import inject_tracking
+    if subject is None or body is None:
+        if place is not None:
+            subject, body = template.render(place)
+        else:
+            subject, body = template.subject, template.body_html
+    account.reset_quota_if_needed()
+    log = EmailLog.objects.create(
+        template=template, account=account, to_email=to_email,
+        to_name=(place.name if place else ''), subject=subject, body_html=body,
+        status='queued', is_test=True,
+    )
+    if account.quota_remaining <= 0:
+        log.status, log.error_message = 'failed', 'Daily quota exhausted'
+        log.save(update_fields=['status', 'error_message'])
+        return log
+    unsub = _unsub_url(log)
+    try:
+        tracked = inject_tracking(body, log, base_url=_get_base_url())
+    except Exception:
+        tracked = body
+    tracked = append_unsub_footer(tracked, unsub)
+    ok, err, _ = _send_via_smtp(account, to_email, '', subject, tracked, unsub_url=unsub)
+    if ok:
+        log.status, log.sent_at = 'sent', timezone.now()
+        account.sent_today += 1
+        account.save(update_fields=['sent_today'])
+    else:
+        log.status, log.error_message = 'failed', err
+    log.save()
+    return log
+
+
 def send_one(account, place, template, enrollment=None):
     """Send a template to a lead."""
     if not place.email:

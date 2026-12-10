@@ -19,6 +19,10 @@
     .tf-switch input:checked + .track::after { transform:translateX(18px); }
     .tf-switch input:focus-visible + .track { box-shadow:0 0 0 3px rgba(99,102,241,.3); }
     .tf-sticky { position:sticky; top:16px; }
+    .tf-ai { padding:14px; border-radius:12px; margin-bottom:16px; border:1px solid rgba(99,102,241,.22);
+             background:linear-gradient(100deg, rgba(99,102,241,.07), rgba(168,85,247,.07)); }
+    .tf-ai-row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+    .tf-ai-row .ui-input { flex:1; min-width:220px; }
     .tf-count { float:right; font-weight:500; font-size:12px; color:var(--text-muted); font-variant-numeric:tabular-nums; }
     .tf-count.warn { color:#d97706; }
     .tf-inbox { display:flex; gap:12px; align-items:center; padding:12px 14px; border:1px solid var(--border); border-radius:12px; margin-bottom:12px; background:var(--code-bg); }
@@ -46,6 +50,21 @@
                 <label class="ui-label" for="fDesc">Description</label>
                 <input class="ui-input" id="fDesc" type="text" name="description" value="{{ tpl.description|default:'' }}" maxlength="255" placeholder="What is this template for?">
             </div>
+        </div>
+
+        <div class="tf-ai">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <b style="font-size:13.5px;color:var(--text);">✨ Write it with AI</b>
+                <span class="ui-muted">Gemini or Groq writes a first draft with the personalisation fields in place.</span>
+            </div>
+            <div class="tf-ai-row">
+                <input class="ui-input" id="aiGoal" placeholder="What should this email do? e.g. follow up with agencies that opened but did not reply">
+                <select class="ui-select" id="aiTone" style="width:170px;" aria-label="Tone">
+                    <option>friendly and professional</option><option>short and direct</option><option>warm and personal</option><option>formal</option><option>Hinglish, casual</option>
+                </select>
+                <button type="button" class="ui-btn primary" id="aiGo" style="flex:none;">Write draft</button>
+            </div>
+            <p class="ui-hint" id="aiMsg" style="margin:6px 0 0;"></p>
         </div>
 
         <div class="tf-field">
@@ -115,6 +134,26 @@
         render();
     }));
     render();
+
+    const go = document.getElementById('aiGo'), msg = document.getElementById('aiMsg');
+    go.addEventListener('click', async () => {
+        if (body.value.trim() && !confirm('Replace the current subject and body with an AI draft?')) return;
+        const fd = new FormData();
+        fd.append('csrfmiddlewaretoken', document.querySelector('#tplForm [name=csrfmiddlewaretoken]').value);
+        fd.append('goal', document.getElementById('aiGoal').value);
+        fd.append('tone', document.getElementById('aiTone').value);
+        go.disabled = true; go.textContent = 'Writing…'; msg.style.color = ''; msg.textContent = 'Usually takes 3–10 seconds.';
+        let d;
+        try { d = await (await fetch("{% url 'email_ai_draft' %}", { method: 'POST', body: fd })).json(); }
+        catch (_) { d = { ok: false, error: 'Could not reach the server.' }; }
+        go.disabled = false; go.textContent = 'Write draft';
+        if (!d.ok) { msg.style.color = '#e11d48'; msg.textContent = d.error + ' — check the keys in Integrations.'; return; }
+        if (d.subject) subj.value = d.subject;
+        body.value = d.body;
+        render();
+        msg.style.color = '#059669';
+        msg.textContent = `Draft written by ${d.usage.provider === 'groq' ? 'Groq' : 'Gemini'} (${d.usage.model})${d.usage.fallback ? ' — the first provider failed, so the backup was used' : ''}. Read it through before saving.`;
+    });
 })();
 </script>
 {% endblock %}

@@ -118,6 +118,13 @@ def unsubscribe(request, token):
         return render(request, 'scraper/email/unsubscribed.html',
                       {'ok': False, 'email': ''}, status=404)
 
+    if request.method == 'POST' and log.is_test:
+        # A test copy: show the real confirmation, but do not block the marketer's own inbox.
+        if not log.unsubscribed_at:
+            log.unsubscribed_at = timezone.now()
+            log.save(update_fields=['unsubscribed_at'])
+        return render(request, 'scraper/email/unsubscribed.html', {'ok': True, 'email': log.to_email})
+
     if request.method == 'POST':
         Suppression.add(log.to_email, reason='unsubscribed',
                         place=log.place, note='One-click from email')

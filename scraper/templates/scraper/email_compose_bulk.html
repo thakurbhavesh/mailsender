@@ -121,6 +121,16 @@
     :root[data-theme="dark"] .cs-tag.new { background:#064e3b; color:#6ee7b7; }
     :root[data-theme="dark"] .cs-tag.done { background:#3b2f15; color:#fcd34d; }
     .cs-links { display:flex; gap:14px; }
+    .tl-row { display:flex; gap:10px; align-items:flex-start; padding:7px 0; }
+    .tl-row + .tl-row { border-top:1px dashed var(--border); }
+    .tl-dot { width:18px; height:18px; border-radius:50%; flex:none; margin-top:2px; border:2px solid var(--border); background:var(--card); }
+    .tl-row.wait .tl-dot { border-color:#a5b4fc; border-top-color:transparent; animation:tlspin 1s linear infinite; }
+    .tl-row.done .tl-dot { border-color:#10b981; background:#10b981 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5L20 7'/%3E%3C/svg%3E") center/11px no-repeat; }
+    .tl-row.bad .tl-dot { border-color:#e11d48; background:#e11d48; }
+    .tl-row b { display:block; font-size:13px; color:var(--text); }
+    .tl-row small { display:block; font-size:11.5px; color:var(--text-muted); margin-top:1px; overflow-wrap:anywhere; }
+    @keyframes tlspin { to { transform:rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .tl-row.wait .tl-dot { animation:none; } }
     .cs-empty { text-align:center; padding:48px 16px; color:var(--text-muted); }
     .cs-empty svg { width:36px; height:36px; opacity:.5; margin-bottom:8px; }
 </style>
@@ -287,6 +297,25 @@
             <p class="cs-hint">2 seconds is safe for Gmail.</p>
         </section>
 
+        <section class="cs-card" id="testCard">
+            <h2 class="cs-title">
+                <span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7 15h10"/></svg></span>
+                Send a test first
+            </h2>
+            <p class="cs-hint" style="margin:-6px 0 10px;">Get the exact email a lead gets — then open it and click the button to check tracking.</p>
+            <div style="display:flex;gap:6px;">
+                <input class="cs-input" type="email" id="testTo" placeholder="you@gmail.com" value="{{ user.email }}" aria-label="Your email for the test">
+                <button type="button" class="cs-btn soft" id="testBtn" style="height:40px;flex:none;">Send test</button>
+            </div>
+            <div id="testLive" hidden style="margin-top:12px;">
+                <div class="tl-row" id="tlSent"><span class="tl-dot"></span><div><b>Sending…</b><small></small></div></div>
+                <div class="tl-row" id="tlOpen"><span class="tl-dot"></span><div><b>Waiting for you to open it</b><small>Open the email in your inbox</small></div></div>
+                <div class="tl-row" id="tlClick"><span class="tl-dot"></span><div><b>Waiting for a click</b><small>Click the button inside the email</small></div></div>
+                <a href="#" id="tlLink" class="cs-link" target="_blank">Open the full report ↗</a>
+            </div>
+            <p class="cs-hint" id="testErr" style="color:#e11d48;display:none;"></p>
+        </section>
+
         <section class="cs-card cs-send">
             <svg class="deco" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2.6 10.3 20.4 3.1c.8-.3 1.6.5 1.3 1.3l-7.2 17.8c-.3.8-1.5.8-1.8 0l-2.6-6.5a1 1 0 0 0-.5-.5l-6.5-2.6c-.8-.3-.8-1.5 0-1.8Z"/></svg>
             <h2 class="cs-title">
@@ -387,6 +416,51 @@
         empty.hidden = true; full.hidden = false;
     }
     tplSel.addEventListener('change', sync);
+
+    /* ── Test send with live tracking ── */
+    const testTo = document.getElementById('testTo'), testBtn = document.getElementById('testBtn');
+    try { if (!testTo.value) testTo.value = localStorage.getItem('testTo') || ''; } catch (_) {}
+    let poll = null;
+    const row = (id, state, title, small) => {
+        const r = document.getElementById(id); r.className = 'tl-row ' + state;
+        r.querySelector('b').textContent = title; r.querySelector('small').textContent = small || '';
+    };
+    testBtn.addEventListener('click', async () => {
+        const err = document.getElementById('testErr'); err.style.display = 'none';
+        if (!tplSel.value) { err.textContent = 'Pick a template first.'; err.style.display = 'block'; return; }
+        if (!testTo.value.includes('@')) { err.textContent = 'Type your email address.'; err.style.display = 'block'; testTo.focus(); return; }
+        try { localStorage.setItem('testTo', testTo.value); } catch (_) {}
+        const first = rcps.find(c => c.checked);
+        const fd = new FormData();
+        fd.append('csrfmiddlewaretoken', document.querySelector('#sendForm [name=csrfmiddlewaretoken]').value);
+        fd.append('to_email', testTo.value); fd.append('template_id', tplSel.value);
+        fd.append('account_id', (document.querySelector('[name=account_id]') || {}).value || '');
+        if (first) fd.append('place_id', first.value);
+        testBtn.disabled = true; testBtn.textContent = 'Sending…';
+        document.getElementById('testLive').hidden = false;
+        row('tlSent', 'wait', 'Sending…', ''); row('tlOpen', '', 'Waiting for you to open it', 'Open the email in your inbox');
+        row('tlClick', '', 'Waiting for a click', 'Click the button inside the email');
+        let d;
+        try { d = await (await fetch("{% url 'email_send_test' %}", { method: 'POST', body: fd })).json(); }
+        catch (_) { d = { ok: false, error: 'Could not reach the server. Reload and try again.' }; }
+        testBtn.disabled = false; testBtn.textContent = 'Send again';
+        if (!d.ok) { row('tlSent', 'bad', 'Not sent', d.error); return; }
+        row('tlSent', 'done', 'Sent from ' + d.from, (d.as_lead ? 'Personalised as ' + d.as_lead + ' · ' : '') + 'check your inbox and the Gmail Sent folder');
+        row('tlOpen', 'wait', 'Waiting for you to open it', 'Open the email in your inbox');
+        document.getElementById('tlLink').href = d.detail_url;
+        clearInterval(poll);
+        const started = Date.now();
+        poll = setInterval(async () => {
+            if (Date.now() - started > 30 * 60 * 1000) return clearInterval(poll);
+            let s; try { s = await (await fetch('/email/history/' + d.log_id + '/status/')).json(); } catch (_) { return; }
+            if (s.opened) row('tlOpen', 'done', `Opened ${s.opened}×`, 'First at ' + s.opened_at);
+            if (s.clicked) {
+                const last = s.clicks[s.clicks.length - 1] || {};
+                row('tlClick', 'done', `Clicked ${s.clicked}×`, (last.url || '').replace(/^https?:\/\//, ''));
+                if (s.opened) clearInterval(poll);
+            } else if (s.opened) row('tlClick', 'wait', 'Waiting for a click', 'Click the button inside the email');
+        }, 4000);
+    });
 
     document.getElementById('sendForm').addEventListener('submit', e => {
         const n = rcps.filter(c => c.checked).length;

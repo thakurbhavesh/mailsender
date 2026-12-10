@@ -1,54 +1,78 @@
 {% extends 'scraper/base.html' %}
-{% block heading %}{% if account %}✏️ Edit Account{% else %}➕ Add Gmail Account{% endif %}{% endblock %}
-{% block subheading %}Configure SMTP credentials{% endblock %}
+{% block heading %}<span class="ui-h-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Zm2.3-.2 6.7 5.2 6.7-5.2Z"/></svg></span>{% if account.pk %}Edit Sending Account{% else %}Add Gmail Account{% endif %}{% endblock %}
+{% block subheading %}Emails go out from this Gmail, and a copy lands in its Sent folder{% endblock %}
 {% block content %}
-<div class="card" style="max-width:720px;">
-    <form method="post">
-        {% csrf_token %}
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
-            <div>
-                <label style="font-weight:600;font-size:13px;display:block;margin-bottom:6px;">Friendly Name *</label>
-                <input type="text" name="name" value="{{ account.name|default:'' }}" placeholder="e.g. Sales Inbox" required>
+{% include 'scraper/_ui.html' %}
+<style>
+    .af-grid { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(280px,1fr); gap:18px; align-items:start; }
+    @media (max-width:1080px) { .af-grid { grid-template-columns:1fr; } }
+    .af-two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .af-three { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
+    @media (max-width:640px) { .af-two, .af-three { grid-template-columns:1fr; } }
+    .af-f { margin-bottom:14px; }
+    .af-pw { font-family:ui-monospace,SFMono-Regular,Consolas,monospace !important; letter-spacing:1.5px; }
+    .af-steps { counter-reset:s; list-style:none; margin:0; padding:0; }
+    .af-steps li { position:relative; padding:0 0 14px 38px; font-size:13.5px; line-height:1.55; color:var(--text); }
+    .af-steps li::before { counter-increment:s; content:counter(s); position:absolute; left:0; top:-2px; width:26px; height:26px; border-radius:50%;
+                           display:grid; place-items:center; font-size:12px; font-weight:800; background:rgba(99,102,241,.12); color:var(--primary); }
+    .af-steps a { color:var(--primary); font-weight:600; }
+    .af-adv summary { cursor:pointer; font-size:13px; font-weight:600; color:var(--text-muted); margin-bottom:12px; }
+    .af-checks { display:flex; gap:18px; flex-wrap:wrap; margin:4px 0 18px; }
+    .af-checks label { display:inline-flex; align-items:center; gap:8px; font-size:13.5px; font-weight:600; color:var(--text); cursor:pointer; }
+    .af-checks input { appearance:auto; width:16px; height:16px; margin:0; padding:0; accent-color:var(--primary); }
+</style>
+
+<div class="af-grid">
+    <section class="ui-card">
+        <div class="ui-card-head"><h2><span class="ui-tile"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0Z"/></svg></span>Account details</h2></div>
+        <form method="post" autocomplete="off">
+            {% csrf_token %}
+            <div class="af-two">
+                <div class="af-f"><label class="ui-label" for="aName">Friendly name *</label>
+                    <input class="ui-input" id="aName" type="text" name="name" value="{{ account.name|default:'' }}" placeholder="e.g. Sales Inbox" required maxlength="100"></div>
+                <div class="af-f"><label class="ui-label" for="aEmail">Gmail address *</label>
+                    <input class="ui-input" id="aEmail" type="email" name="email" value="{{ account.email|default:'' }}" placeholder="you@gmail.com" required></div>
             </div>
-            <div>
-                <label style="font-weight:600;font-size:13px;display:block;margin-bottom:6px;">Email Address *</label>
-                <input type="email" name="email" value="{{ account.email|default:'' }}" placeholder="you@gmail.com" required>
+            <div class="af-f"><label class="ui-label" for="aSender">Sender name <span class="ui-muted" style="font-weight:500;">— what recipients see in their inbox</span></label>
+                <input class="ui-input" id="aSender" type="text" name="sender_name" value="{{ account.sender_name|default:'' }}" placeholder="e.g. Priya from TheChatNest" maxlength="100"></div>
+            <div class="af-f"><label class="ui-label" for="aPw">Gmail app password *</label>
+                <input class="ui-input af-pw" id="aPw" type="text" name="app_password" spellcheck="false"
+                       placeholder="{% if account.app_password %}•••• •••• •••• ••••  (leave blank to keep){% else %}xxxx xxxx xxxx xxxx{% endif %}" {% if not account.app_password %}required{% endif %}>
+                <p class="ui-hint">Not your normal Gmail password — a 16-character app password. Spaces are fine.</p></div>
+            <div class="af-f"><label class="ui-label" for="aLimit">Daily sending limit</label>
+                <input class="ui-input" id="aLimit" type="number" name="daily_limit" min="1" max="2000" value="{{ account.daily_limit|default:400 }}" style="max-width:180px;">
+                <p class="ui-hint">Gmail allows about 500 a day (Google Workspace about 2,000). Stay under it, or Google may pause the account.</p></div>
+            <details class="af-adv" {% if account.smtp_host and account.smtp_host != 'smtp.gmail.com' %}open{% endif %}>
+                <summary>Advanced — only for non-Gmail mail servers</summary>
+                <div class="af-three">
+                    <div class="af-f"><label class="ui-label">SMTP host</label><input class="ui-input" type="text" name="smtp_host" value="{{ account.smtp_host|default:'smtp.gmail.com' }}"></div>
+                    <div class="af-f"><label class="ui-label">Port</label><input class="ui-input" type="number" name="smtp_port" value="{{ account.smtp_port|default:587 }}"></div>
+                    <div class="af-f" style="display:flex;align-items:flex-end;"><div class="af-checks" style="margin:0 0 10px;"><label><input type="checkbox" name="use_tls" {% if account.use_tls or not account.pk %}checked{% endif %}> Use TLS</label></div></div>
+                </div>
+            </details>
+            <div class="af-checks">
+                <label><input type="checkbox" name="is_default" {% if account.is_default %}checked{% endif %}> Default sending account</label>
+                <label><input type="checkbox" name="is_active" {% if account.is_active or not account.pk %}checked{% endif %}> Active</label>
             </div>
-        </div>
-        <div style="margin-bottom:14px;">
-            <label style="font-weight:600;font-size:13px;display:block;margin-bottom:6px;">Sender Display Name</label>
-            <input type="text" name="sender_name" value="{{ account.sender_name|default:'' }}" placeholder="Your Name or Company">
-        </div>
-        <div style="margin-bottom:14px;">
-            <label style="font-weight:600;font-size:13px;display:block;margin-bottom:6px;">Gmail App Password * <span style="color:var(--text-muted);font-weight:400;">(16 characters)</span></label>
-            <input type="text" name="app_password" placeholder="{% if account.app_password %}•••• •••• •••• ••••  (leave blank to keep existing){% else %}xxxx xxxx xxxx xxxx{% endif %}" {% if not account %}required{% endif %} style="font-family:monospace;letter-spacing:1px;">
-            <div style="font-size:12px;color:var(--text-muted);margin-top:6px;">
-                Generate at: <a class="link" href="https://myaccount.google.com/apppasswords" target="_blank">myaccount.google.com/apppasswords</a>
+            <div style="display:flex;gap:8px;">
+                <button type="submit" class="ui-btn primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>Save account</button>
+                <a href="{% url 'email_integrations' %}" class="ui-btn">Cancel</a>
             </div>
+        </form>
+    </section>
+
+    <aside class="ui-card">
+        <div class="ui-card-head"><h2><span class="ui-tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>Get an app password (2 min)</h2></div>
+        <ol class="af-steps">
+            <li>Turn on <strong>2-Step Verification</strong> for this Gmail: <a href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noopener">open settings ↗</a></li>
+            <li>Open <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">App passwords ↗</a> and sign in.</li>
+            <li>Type a name like <strong>LeadHunt</strong> and press <strong>Create</strong>.</li>
+            <li>Copy the 16 letters Google shows and paste them here.</li>
+            <li>Save, then press <strong>Test</strong> on the Integrations page.</li>
+        </ol>
+        <div class="ui-codes" style="display:block;font-weight:500;line-height:1.6;">
+            📤 <strong>Sent folder:</strong> every email goes through Gmail, so a copy appears in this account's <strong>Sent</strong> folder and replies arrive in its inbox.
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:14px;">
-            <div>
-                <label style="font-weight:600;font-size:13px;display:block;margin-bottom:6px;">SMTP Host</label>
-                <input type="text" name="smtp_host" value="{{ account.smtp_host|default:'smtp.gmail.com' }}">
-            </div>
-            <div>
-                <label style="font-weight:600;font-size:13px;display:block;margin-bottom:6px;">Port</label>
-                <input type="number" name="smtp_port" value="{{ account.smtp_port|default:587 }}">
-            </div>
-            <div>
-                <label style="font-weight:600;font-size:13px;display:block;margin-bottom:6px;">Daily Limit</label>
-                <input type="number" name="daily_limit" value="{{ account.daily_limit|default:400 }}">
-            </div>
-        </div>
-        <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:18px;">
-            <label class="checkbox"><input type="checkbox" name="use_tls" {% if account.use_tls or not account %}checked{% endif %}> Use TLS (recommended)</label>
-            <label class="checkbox"><input type="checkbox" name="is_default" {% if account.is_default %}checked{% endif %}> Set as Default</label>
-            <label class="checkbox"><input type="checkbox" name="is_active" {% if account.is_active or not account %}checked{% endif %}> Active</label>
-        </div>
-        <div style="display:flex;gap:8px;">
-            <button type="submit" class="btn btn-primary">💾 Save Account</button>
-            <a href="{% url 'email_accounts' %}" class="btn btn-secondary">Cancel</a>
-        </div>
-    </form>
+    </aside>
 </div>
 {% endblock %}

@@ -288,9 +288,16 @@ class CategoryGroup(models.Model):
 
 
 class GeminiSetting(models.Model):
-    """Google Gemini API settings (singleton)."""
+    """AI provider settings (singleton). Named for Gemini, which came first; also holds Groq.
+
+    `provider` is tried first; if it fails and the other one has a key, that one is used.
+    """
+    PROVIDERS = [('gemini', 'Google Gemini'), ('groq', 'Groq')]
     api_key = models.CharField(max_length=200, blank=True, default='')
-    model = models.CharField(max_length=50, default='gemini-2.0-flash-exp')
+    model = models.CharField(max_length=50, default='gemini-flash-lite-latest')
+    provider = models.CharField(max_length=10, choices=PROVIDERS, default='gemini')
+    groq_api_key = models.CharField(max_length=200, blank=True, default='')
+    groq_model = models.CharField(max_length=80, blank=True, default='llama-3.3-70b-versatile')
     is_active = models.BooleanField(default=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -342,6 +349,8 @@ class EmailLog(models.Model):
     body_html = models.TextField()
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='queued')
     error_message = models.TextField(blank=True, default='')
+    is_test = models.BooleanField(default=False, db_index=True,
+                                  help_text='A test send to the marketer’s own inbox; left out of campaign stats')
     sent_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 

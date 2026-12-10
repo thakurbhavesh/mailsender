@@ -1,0 +1,71 @@
+{% extends 'scraper/base.html' %}
+{% block title %}Help & Support — LeadHunt{% endblock %}
+{% block heading %}<span class="ui-h-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></svg></span>Help &amp; Support{% endblock %}
+{% block subheading %}How sending and tracking work — in plain words{% endblock %}
+{% block content %}
+{% include 'scraper/_ui.html' %}
+<style>
+    .hp-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); gap:18px; align-items:start; }
+    .hp-q { border-top:1px solid var(--border); padding:14px 0; }
+    .hp-q:first-of-type { border-top:0; padding-top:0; }
+    .hp-q h3 { margin:0 0 6px; font-size:14.5px; font-weight:700; color:var(--text); display:flex; gap:8px; align-items:center; }
+    .hp-q p, .hp-q li { font-size:13.5px; line-height:1.65; color:var(--text-muted); margin:0; }
+    .hp-q ul { margin:6px 0 0; padding-left:18px; }
+    .hp-q b { color:var(--text); }
+    .hp-flow { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:18px; }
+    @media (max-width:900px) { .hp-flow { grid-template-columns:1fr 1fr; } }
+    .hp-step { padding:14px; border-radius:14px; background:var(--card); border:1px solid var(--border); }
+    .hp-step .n { font-size:24px; }
+    .hp-step b { display:block; font-size:14px; color:var(--text); margin:6px 0 3px; }
+    .hp-step span { font-size:12.5px; color:var(--text-muted); line-height:1.5; }
+</style>
+
+<div class="hp-flow">
+    <div class="hp-step"><div class="n">📤</div><b>1 · Sent through Gmail</b><span>Your Gmail sends it, so a copy sits in that Gmail's <b>Sent</b> folder.</span></div>
+    <div class="hp-step"><div class="n">👁️</div><b>2 · Opened</b><span>A tiny invisible image loads when they open it — that's counted as an open.</span></div>
+    <div class="hp-step"><div class="n">🔗</div><b>3 · Clicked</b><span>Links pass through our server for a split second, so every click is recorded.</span></div>
+    <div class="hp-step"><div class="n">💬</div><b>4 · Replied</b><span>Replies come to the Gmail inbox, like any normal email.</span></div>
+</div>
+
+<div class="hp-grid">
+    <section class="ui-card">
+        <div class="ui-card-head"><h2><span class="ui-tile">📊</span>Tracking — what you can trust</h2></div>
+        <div class="hp-q"><h3>Will it show in my Gmail Sent folder?</h3>
+            <p><b>Yes.</b> Every email is sent by logging in to your Gmail (smtp.gmail.com), and Gmail keeps a copy of everything it sends in <b>Sent</b>. Replies arrive in the same Gmail inbox.</p></div>
+        <div class="hp-q"><h3>How are opens counted?</h3>
+            <p>Each email carries a 1×1 invisible image unique to that recipient. When their mail app shows images, the image loads from <code>{{ tracking_base }}</code> and the open is recorded with the time. Things to know:</p>
+            <ul><li>If someone blocks images, the open is <b>missed</b> (but a click still counts).</li>
+                <li>Apple Mail loads images automatically, so some opens are <b>not a real read</b>.</li>
+                <li>If <b>you</b> open the copy in your own Sent folder, that also counts as an open — avoid opening sent campaign mails.</li></ul></div>
+        <div class="hp-q"><h3>How are clicks counted?</h3>
+            <p>Every link is rewritten to go through <code>{{ tracking_base }}/t/c/…</code> first, which records the click and instantly forwards to the real page. Clicks are the most reliable signal you have.</p></div>
+        <div class="hp-q"><h3>Where do I see it?</h3>
+            <p><b>Email History</b> shows opens and clicks per email (use the Opened / Clicked tabs). The <b>Dashboard</b> shows totals and the trend. Open any email to see its Sent → Opened → Clicked timeline.</p></div>
+    </section>
+
+    <section class="ui-card">
+        <div class="ui-card-head"><h2><span class="ui-tile">🧪</span>Test before you send</h2></div>
+        <div class="hp-q"><h3>Send yourself a real test</h3>
+            <p>On <b>Leads &amp; Send</b>, pick a template, type your own email under <b>Send a test</b> and press <b>Send test</b>. You get exactly what a lead gets — same personalisation, tracking and unsubscribe link.</p></div>
+        <div class="hp-q"><h3>Check it live</h3>
+            <ul><li>Open the email in your inbox → the panel turns <b>Opened</b> within a few seconds.</li>
+                <li>Click the button in the email → it turns <b>Clicked</b>.</li>
+                <li>Check your Gmail <b>Sent</b> folder for the copy.</li></ul>
+            <p style="margin-top:6px;">Test emails are marked <span class="ui-pill violet">Test</span> in Email History and never count in campaign numbers.</p></div>
+        <div class="hp-q"><h3>Gmail says "app password" — what is it?</h3>
+            <p>A 16-letter password Google makes just for apps like this. Turn on 2-Step Verification, then create one at <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener" style="color:var(--primary);font-weight:600;">myaccount.google.com/apppasswords ↗</a> and paste it in <a href="{% url 'email_integrations' %}" style="color:var(--primary);font-weight:600;">Integrations</a>.</p></div>
+    </section>
+
+    <section class="ui-card">
+        <div class="ui-card-head"><h2><span class="ui-tile">✅</span>Good sending habits</h2></div>
+        <div class="hp-q"><ul>
+            <li><b>Stay under the daily limit</b> (≈500 for Gmail). Add more Gmail accounts to send more.</li>
+            <li><b>Keep the 2-second gap</b> between emails — bursts look like spam.</li>
+            <li><b>Start with "New"</b> leads, then follow up the <b>Opened</b> ones.</li>
+            <li>Unsubscribes and bounced addresses are <b>blocked automatically</b>, so nobody is mailed twice after opting out.</li>
+            <li>Use <code>{&#123;short_name}}</code> instead of <code>{&#123;name}}</code> — it drops the "| Best company in Delhi" tails.</li></ul></div>
+        <div class="hp-q"><h3>Still stuck?</h3>
+            <p>Write to <a href="mailto:support@thechatnest.com" style="color:var(--primary);font-weight:600;">support@thechatnest.com</a> — a person answers.</p></div>
+    </section>
+</div>
+{% endblock %}

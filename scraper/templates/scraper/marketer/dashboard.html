@@ -19,10 +19,16 @@
     .db-hero .date svg { width:15px; height:15px; }
     .db-hero .plane { position:absolute; right:190px; top:-6px; width:90px; height:90px; opacity:.12; transform:rotate(-14deg); pointer-events:none; }
 
-    .db-filters { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:12px 14px; margin-bottom:16px; }
-    .db-filters .ui-select { width:auto; min-width:170px; height:36px; font-size:13px; }
-    .db-filters .ui-input { width:150px; height:36px; font-size:13px; }
-    .db-custom { display:none; align-items:center; gap:6px; }
+    .db-top { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(330px,1fr); gap:16px; margin-bottom:16px; align-items:stretch; }
+    @media (max-width:1180px) { .db-top { grid-template-columns:1fr; } }
+    .db-top .db-hero { margin:0; }
+    .db-filters { display:flex; flex-direction:column; justify-content:center; gap:10px; padding:14px; margin:0; }
+    .db-frow { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .db-filters .ui-select { flex:1; width:auto; min-width:130px; height:34px; font-size:12.5px; }
+    .db-filters .ui-seg { width:100%; justify-content:space-between; }
+    .db-filters .ui-seg button { flex:1; justify-content:center; padding:0 6px; }
+    .db-filters .ui-input { width:140px; height:34px; font-size:12.5px; }
+    .db-custom { display:none; align-items:center; gap:6px; flex-wrap:wrap; }
     .db-custom.on { display:inline-flex; }
     .db-filters .lab { font-size:12px; font-weight:600; color:var(--text-muted); }
 
@@ -32,6 +38,10 @@
     .db-kpi { position:relative; padding:16px; background:var(--card); border:1px solid var(--border); border-radius:16px; overflow:hidden;
               box-shadow:0 1px 2px rgba(15,23,42,.04), 0 6px 20px rgba(15,23,42,.04); min-height:118px; }
     .db-kpi .row1 { display:flex; align-items:center; gap:12px; }
+    .db-kpi.t-sent { background:linear-gradient(135deg, rgba(37,125,224,.07), var(--card) 60%); }
+    .db-kpi.t-open { background:linear-gradient(135deg, rgba(244,114,48,.07), var(--card) 60%); }
+    .db-kpi.t-click { background:linear-gradient(135deg, rgba(0,184,148,.08), var(--card) 60%); }
+    .db-kpi.t-ctr { background:linear-gradient(135deg, rgba(225,29,72,.06), var(--card) 60%); }
     .db-kpi .ic { width:46px; height:46px; border-radius:50%; display:grid; place-items:center; flex:none; }
     .db-kpi .ic svg { width:21px; height:21px; }
     .db-kpi .v { font-size:26px; font-weight:800; letter-spacing:-.6px; color:var(--text); line-height:1.05; font-variant-numeric:tabular-nums; }
@@ -115,6 +125,7 @@
 
 <div class="viz-root">
 
+<div class="db-top">
 <div class="db-hero">
     <svg class="plane" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2.6 10.3 20.4 3.1c.8-.3 1.6.5 1.3 1.3l-7.2 17.8c-.3.8-1.5.8-1.8 0l-2.6-6.5a1 1 0 0 0-.5-.5l-6.5-2.6c-.8-.3-.8-1.5 0-1.8Z"/></svg>
     <span class="wave" aria-hidden="true">👋</span>
@@ -126,9 +137,11 @@
 </div>
 
 <form method="get" class="ui-card db-filters" id="dbFilters">
+    <div class="db-frow">
     <div class="ui-seg" role="group" aria-label="Date range">
         {% for k, l in ranges %}<button type="submit" name="range" value="{{ k }}" class="{% if range_key == k %}on{% endif %}">{{ l }}</button>{% endfor %}
         <button type="button" id="customBtn" class="{% if range_key == 'custom' %}on{% endif %}">Custom</button>
+    </div>
     </div>
     <span class="db-custom {% if range_key == 'custom' %}on{% endif %}" id="customBox">
         <input class="ui-input" type="date" name="from" value="{{ date_from }}" aria-label="From">
@@ -136,7 +149,7 @@
         <input class="ui-input" type="date" name="to" value="{{ date_to }}" aria-label="To">
         <button type="submit" name="range" value="custom" class="ui-btn primary sm">Apply</button>
     </span>
-    <span style="flex:1;"></span>
+    <div class="db-frow">
     <select class="ui-select" name="account" onchange="this.form.submit()" aria-label="Sending account">
         <option value="">All sending accounts</option>
         {% for a in accounts %}<option value="{{ a.id }}" {% if account_id == a.id|stringformat:'d' %}selected{% endif %}>{{ a.email }}</option>{% endfor %}
@@ -147,32 +160,34 @@
     </select>
     {% if range_key != 'custom' %}<input type="hidden" name="range" value="{{ range_key }}" disabled id="keepRange">{% endif %}
     {% if has_filters or range_key != '30d' %}<a href="{% url 'email_dashboard' %}" class="ui-btn sm">Reset</a>{% endif %}
+    </div>
 </form>
+</div>
 
 {% with d=delta %}
 <div class="db-kpis">
-    <div class="db-kpi">
+    <div class="db-kpi t-sent">
         <div class="row1"><span class="ic" style="background:rgba(37,125,224,.12);color:var(--s-sent);"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Zm2.3-.2 6.7 5.2 6.7-5.2Z"/></svg></span>
             <div><div class="v">{{ cur.sent }}</div><div class="l">Total Sent</div></div>
             {% include 'scraper/marketer/_chg.html' with v=d.sent %}</div>
         <div class="sub">{{ range_label }}{% if cur.failed %} · {{ cur.failed }} failed{% endif %}</div>
         <svg class="db-spark" data-spark="sent" data-color="--s-sent" aria-hidden="true"></svg>
     </div>
-    <div class="db-kpi">
+    <div class="db-kpi t-open">
         <div class="row1"><span class="ic" style="background:rgba(244,114,48,.13);color:var(--s-open);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></span>
             <div><div class="v">{{ cur.opened }}</div><div class="l">Opened</div></div>
             {% include 'scraper/marketer/_chg.html' with v=d.opened %}</div>
         <div class="sub">{{ cur.open_rate }}% open rate</div>
         <svg class="db-spark" data-spark="opened" data-color="--s-open" aria-hidden="true"></svg>
     </div>
-    <div class="db-kpi">
+    <div class="db-kpi t-click">
         <div class="row1"><span class="ic" style="background:rgba(0,184,148,.13);color:var(--s-click);"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3l14 7-6 2-2 6Z"/></svg></span>
             <div><div class="v">{{ cur.clicked }}</div><div class="l">Clicked</div></div>
             {% include 'scraper/marketer/_chg.html' with v=d.clicked %}</div>
         <div class="sub">{{ cur.ctor }}% of openers clicked</div>
         <svg class="db-spark" data-spark="clicked" data-color="--s-click" aria-hidden="true"></svg>
     </div>
-    <div class="db-kpi">
+    <div class="db-kpi t-ctr">
         <div class="row1"><span class="ic" style="background:rgba(106,76,226,.13);color:var(--s-ctr);"><svg viewBox="0 0 24 24" fill="currentColor"><path d="m12 2 3 6.3 6.9.9-5 4.8 1.2 6.8L12 17.6 5.9 20.8 7.1 14l-5-4.8 6.9-.9Z"/></svg></span>
             <div><div class="v">{{ cur.click_rate }}%</div><div class="l">CTR</div></div>
             {% if delta_ctr is None %}<span class="db-chg flat" title="No earlier data to compare">—</span>{% elif delta_ctr > 0 %}<span class="db-chg up">↑ {{ delta_ctr }} pt</span>{% elif delta_ctr < 0 %}<span class="db-chg down">↓ {{ delta_ctr_abs }} pt</span>{% else %}<span class="db-chg flat">0 pt</span>{% endif %}</div>
@@ -237,6 +252,9 @@
                 </ul>
             </div>
             <div style="min-width:0;">
+                <div class="tcards" style="margin-bottom:{% if perf %}14px{% else %}0{% endif %};">
+                    {% for t in tpl_cards %}<a class="tcard" href="{% url 'email_template_preview' t.id %}"><div class="art">{{ t.icon }}</div><div class="n" title="{{ t.name }}">{{ t.name }}</div><span class="ui-pill green" style="margin-top:6px;">Active</span></a>{% endfor %}
+                </div>
                 {% if perf %}
                 <div class="ui-table-wrap"><table class="ui-table perf">
                     <thead><tr><th>Template</th><th style="text-align:right">Sent</th><th>Open rate</th><th style="text-align:right">Click rate</th></tr></thead>
@@ -248,10 +266,7 @@
                     </tr>{% endfor %}</tbody>
                 </table></div>
                 {% else %}
-                <div class="tcards">
-                    {% for t in tpl_cards %}<a class="tcard" href="{% url 'email_template_preview' t.id %}"><div class="art">{{ t.icon }}</div><div class="n">{{ t.name }}</div><span class="ui-pill green" style="margin-top:6px;">Active</span></a>{% endfor %}
-                </div>
-                <p class="ui-hint">Template performance appears here once you send with them.</p>
+                <p class="ui-hint">Open and click rates per template appear here once you send with them.</p>
                 {% endif %}
             </div>
         </div>
@@ -261,9 +276,9 @@
         <div class="ui-card-head"><h2><span class="ui-tile"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7Z"/></svg></span>Quick Actions</h2></div>
         <div class="qa">
             <a href="{% url 'compose_bulk' %}" class="v1"><span class="e">🚀</span><b>New Campaign</b><span>Send bulk email</span></a>
-            <a href="{% url 'social_outreach' %}" class="v2"><span class="e">👥</span><b>Social Leads</b><span>DM &amp; follow up</span></a>
+            <a href="{% url 'compose_bulk' %}?mailed=all" class="v2"><span class="e">👥</span><b>Manage Leads</b><span>View &amp; organise</span></a>
             <a href="{% url 'email_template_new' %}" class="v3"><span class="e">🎨</span><b>Create Template</b><span>Design an email</span></a>
-            <a href="{% url 'email_history' %}?status=opened" class="wide"><span class="e" style="font-size:20px;">📊</span><div style="text-align:left;"><b>Who opened?</b><br><span>Follow up while they're warm</span></div></a>
+            <a href="{% url 'email_history' %}?status=opened" class="wide"><span class="e" style="font-size:20px;">📊</span><div style="text-align:left;"><b>View Reports</b><br><span>Who opened and clicked</span></div></a>
         </div>
         <div class="aud">
             <div><b>{{ pipeline.never_mailed }}</b><span>Leads never mailed</span></div>
@@ -292,6 +307,21 @@
     const css = v => getComputedStyle(root).getPropertyValue(v).trim();
     const NS = 'http://www.w3.org/2000/svg';
     const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; };
+    // Monotone cubic path: smooth like the design, never overshoots below zero.
+    const curve = pts => {
+        if (pts.length < 3) return pts.map((q, i) => (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' ');
+        const n = pts.length, dx = [], m = [], t = [];
+        for (let i = 0; i < n - 1; i++) { dx[i] = pts[i + 1][0] - pts[i][0]; m[i] = (pts[i + 1][1] - pts[i][1]) / dx[i]; }
+        t[0] = m[0]; t[n - 1] = m[n - 2];
+        for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2;
+        for (let i = 0; i < n - 1; i++) if (m[i] === 0) { t[i] = 0; t[i + 1] = 0; }
+        let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+        for (let i = 0; i < n - 1; i++) {
+            const h = dx[i] / 3;
+            d += ` C${(pts[i][0] + h).toFixed(1)} ${(pts[i][1] + t[i] * h).toFixed(1)} ${(pts[i + 1][0] - h).toFixed(1)} ${(pts[i + 1][1] - t[i + 1] * h).toFixed(1)} ${pts[i + 1][0].toFixed(1)} ${pts[i + 1][1].toFixed(1)}`;
+        }
+        return d;
+    };
     const nice = m => { if (m <= 4) return 4; const p = Math.pow(10, Math.floor(Math.log10(m))); const f = m / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; };
     const fmt = n => n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : String(n);
 
@@ -332,7 +362,7 @@
             e.innerHTML = '<div><b style="display:block;color:var(--text);margin-bottom:4px;">No emails in this period</b>Pick a longer range, or send a campaign.</div>';
             wrap.appendChild(e); return;
         }
-        const W = wrap.clientWidth, H = wrap.clientHeight, m = { l: 36, r: 52, t: 12, b: 26 };
+        const W = wrap.clientWidth, H = wrap.clientHeight, m = { l: 36, r: 62, t: 12, b: 26 };
         const iw = W - m.l - m.r, ih = H - m.t - m.b;
         const max = nice(Math.max(...series.flatMap(p => [p.sent, p.opened, p.clicked])));
         const x = i => m.l + (series.length < 2 ? iw / 2 : i * iw / (series.length - 1));
@@ -359,7 +389,7 @@
             const id = 'ca' + k, g = el('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 }, el('defs', {}, svg));
             el('stop', { offset: 0, 'stop-color': color, 'stop-opacity': .14 }, g);
             el('stop', { offset: 1, 'stop-color': color, 'stop-opacity': 0 }, g);
-            const d = pts.map((q, i) => (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' ');
+            const d = curve(pts);
             el('path', { d: d + ` L${pts.at(-1)[0]} ${m.t + ih} L${pts[0][0]} ${m.t + ih} Z`, fill: `url(#${id})` }, svg);
             el('path', { d, fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg);
             ends.push({ k, color, y: pts.at(-1)[1], v: series.at(-1)[k], x: pts.at(-1)[0] });
@@ -369,11 +399,14 @@
         ends.forEach(e => el('circle', { cx: e.x, cy: e.y, r: 4, fill: e.color, stroke: css('--card') || '#fff', 'stroke-width': 2 }, svg));
         ends.forEach(e => e.ly = e.y);
         ends.sort((a, b) => b.ly - a.ly);
-        for (let i = 1; i < ends.length; i++) if (ends[i - 1].ly - ends[i].ly < 15) ends[i].ly = ends[i - 1].ly - 15;
+        for (let i = 1; i < ends.length; i++) if (ends[i - 1].ly - ends[i].ly < 21) ends[i].ly = ends[i - 1].ly - 21;
+        // Value pills in the series colour; the darker pill shade keeps white text readable.
+        const PILL = { sent: '#1f6fd1', opened: '#c2541a', clicked: '#00785f' };
         ends.forEach(e => {
-            const t = el('text', { x: e.x + 9, y: Math.max(m.t + 8, e.ly) + 4, 'font-size': 11.5, 'font-weight': 700, fill: css('--text') || '#0f172a' }, svg);
-            t.textContent = fmt(e.v);
-            el('rect', { x: e.x + 3, y: Math.max(m.t + 8, e.ly) - 1, width: 3, height: 3, rx: 1.5, fill: e.color }, svg);
+            const y0 = Math.max(m.t + 10, Math.min(m.t + ih - 10, e.ly)), label = fmt(e.v), w = 12 + label.length * 7;
+            el('rect', { x: e.x + 8, y: y0 - 9, width: w, height: 18, rx: 9, fill: PILL[e.k] }, svg);
+            const t = el('text', { x: e.x + 8 + w / 2, y: y0 + 4, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: '#fff' }, svg);
+            t.textContent = label;
         });
         // Crosshair
         const cross = el('line', { y1: m.t, y2: m.t + ih, stroke: muted, 'stroke-width': 1, 'stroke-dasharray': '3 3', opacity: 0 }, svg);

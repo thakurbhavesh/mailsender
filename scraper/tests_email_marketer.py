@@ -24,7 +24,7 @@ class EmailMarketerTests(TestCase):
     def test_only_email_pages_are_reachable(self):
         for path in ['/email/dashboard/', '/email/dashboard/?range=today', '/email/dashboard/?range=custom&from=2026-01-01&to=2026-02-01', '/email/compose/bulk/', '/email/history/', '/email/templates/', '/email/templates/new/']:
             self.assertEqual(self.client.get(path).status_code, 200, path)
-        for path in ['/', '/data/', '/email/accounts/', '/admin-panel/calling/members/', '/export/csv/']:
+        for path in ['/', '/data/', '/ai/settings/', '/admin-panel/calling/members/', '/export/csv/']:
             r = self.client.get(path)
             self.assertEqual((r.status_code, r['Location']), (302, '/email/dashboard/'), path)
 
@@ -107,3 +107,74 @@ class EmailMarketerTests(TestCase):
         subject, body = tpl.render(self.fresh)
         self.assertEqual(subject, 'Where do your API keys end up, Fresh Co?')
         self.assertNotIn('{{', body)
+
+
+from unittest import mock
+
+
+@override_settings(ALLOWED_HOSTS=['testserver'])
+class MarketerToolsTests(TestCase):
+    def setUp(self):
+        from .models import EmailAccount
+        self.user = User.objects.create_user('mkt2', password='oldpass123', email='me@example.com')
+        CallerProfile.objects.create(user=self.user, role='email_marketer')
+        self.client.force_login(self.user)
+        self.acc = EmailAccount.objects.create(name='Sales', email='sales@example.com', app_password='x' * 16, is_default=True)
+        self.tpl = EmailTemplate.objects.create(name='T', subject='Hi {{short_name}}', body_html='<a href="https://thechatnest.com">Go</a>')
+        job = ScrapeJob.objects.create(search_term='t')
+        self.lead = Place.objects.create(job=job, name='Acme | Best in Delhi', unique_key='acme', email='a@acme.test')
+
+    def test_new_pages_open(self):
+        for path in ['/email/integrations/', '/email/settings/', '/email/help/', '/email/search/?q=acme',
+                     '/email/accounts/new/', f'/email/accounts/{self.acc.id}/']:
+            self.assertEqual(self.client.get(path).status_code, 200, path)
+        self.assertEqual(self.client.get('/email/accounts/')['Location'], '/email/integrations/')
+
+    @mock.patch('scraper.email_service._send_via_smtp', return_value=(True, '', False))
+    def test_send_test_is_tracked_but_not_counted(self, smtp):
+        r = self.client.post('/email/test/send/', {'to_email': 'me@example.com', 'template_id': self.tpl.id,
+                                                    'place_id': self.lead.id}).json()
+        self.assertTrue(r['ok'], r)
+        log = EmailLog.objects.get(id=r['log_id'])
+        self.assertTrue(log.is_test)
+        self.assertEqual(log.subject, 'Hi Acme')
+        sent_html = smtp.call_args[0][4]
+        self.assertIn('/t/o/', sent_html)                    # open pixel
+        self.assertIn('/t/c/', sent_html)                    # click-tracked link
+        self.client.get(f'/t/o/{log.open_token}.gif')
+        self.client.get(f'/t/c/{log.open_token}/?u=https%3A%2F%2Fthechatnest.com')
+        st = self.client.get(f'/email/history/{log.id}/status/').json()
+        self.assertEqual((st['opened'], st['clicked']), (1, 1))
+        dash = self.client.get('/email/dashboard/?range=today')
+        self.assertEqual(dash.context['cur']['sent'], 0)      # tests stay out of campaign stats
+        self.tpl.refresh_from_db()
+        self.assertEqual(self.tpl.times_used, 0)
+
+    def test_test_unsubscribe_does_not_block_own_inbox(self):
+        from .models import Suppression
+        log = EmailLog.objects.create(to_email='me@example.com', subject='s', body_html='b', status='sent', is_test=True)
+        self.client.post(f'/u/{log.ensure_token()}/')
+        self.assertFalse(Suppression.blocks('me@example.com'))
+
+    def test_ai_settings_save_keeps_keys(self):
+        self.client.post('/email/integrations/ai/save/', {'api_key': 'AIza-test', 'groq_api_key': 'gsk-test',
+                                                          'provider': 'groq', 'is_active': 'on', 'groq_model': 'llama-3.1-8b-instant'})
+        self.client.post('/email/integrations/ai/save/', {'provider': 'groq', 'is_active': 'on'})   # blank keys = keep
+        from .models import GeminiSetting
+        s = GeminiSetting.get()
+        self.assertEqual((s.api_key, s.groq_api_key, s.provider, s.groq_model), ('AIza-test', 'gsk-test', 'groq', 'llama-3.1-8b-instant'))
+
+    @mock.patch('scraper.ai_service._call_groq', return_value=('OK', 1, 1, 2))
+    @mock.patch('scraper.ai_service._call_gemini', side_effect=RuntimeError('404 retired'))
+    def test_ai_falls_back_to_the_other_provider(self, gem, groq):
+        from .models import GeminiSetting
+        from .ai_service import _generate
+        GeminiSetting.objects.update_or_create(id=1, defaults={'api_key': 'g', 'groq_api_key': 'q', 'provider': 'gemini', 'is_active': True})
+        text, err, usage = _generate('hi', kind='test')
+        self.assertEqual((text, err, usage['provider'], usage['fallback']), ('OK', None, 'groq', True))
+
+    def test_password_change(self):
+        self.client.post('/email/settings/', {'form': 'password', 'old': 'oldpass123', 'new1': 'newpass456', 'new2': 'newpass456'})
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password('newpass456'))
+        self.assertEqual(self.client.get('/email/settings/').status_code, 200)   # still logged in

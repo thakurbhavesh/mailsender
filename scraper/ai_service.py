@@ -39,31 +39,90 @@ def _client():
         return None, s, f"Gemini init failed: {e}"
 
 
-def _generate(prompt, kind='email_write', place=None):
-    client, s, err = _client()
-    if err:
+GROQ_URL = 'https://api.groq.com/openai/v1'
+GROQ_DEFAULT_MODEL = 'llama-3.3-70b-versatile'
+
+
+def _call_gemini(s, prompt):
+    """Returns (text, prompt_tokens, output_tokens, total_tokens). Raises on any failure."""
+    if not s.api_key:
+        raise RuntimeError('No Gemini key')
+    from google import genai
+    client = genai.Client(api_key=s.api_key)   # keep a reference: the client closes itself when collected
+    resp = client.models.generate_content(model=s.model or DEFAULT_MODEL, contents=prompt)
+    usage = getattr(resp, 'usage_metadata', None)
+    pt = getattr(usage, 'prompt_token_count', 0) or 0
+    ot = getattr(usage, 'candidates_token_count', 0) or 0
+    return (resp.text or '').strip(), pt, ot, getattr(usage, 'total_token_count', pt + ot) or 0
+
+
+def _call_groq(s, prompt):
+    if not s.groq_api_key:
+        raise RuntimeError('No Groq key')
+    import requests
+    r = requests.post(f'{GROQ_URL}/chat/completions', timeout=60,
+                      headers={'Authorization': f'Bearer {s.groq_api_key}'},
+                      json={'model': s.groq_model or GROQ_DEFAULT_MODEL,
+                            'messages': [{'role': 'user', 'content': prompt}]})
+    if r.status_code != 200:
+        try:
+            msg = r.json().get('error', {}).get('message', r.text)
+        except ValueError:
+            msg = r.text
+        raise RuntimeError(f'Groq {r.status_code}: {msg[:300]}')
+    d = r.json()
+    u = d.get('usage') or {}
+    return ((d['choices'][0]['message']['content'] or '').strip(),
+            u.get('prompt_tokens', 0), u.get('completion_tokens', 0), u.get('total_tokens', 0))
+
+
+def _providers(s, only=None):
+    """[(name, model, caller)] in the order to try: the chosen provider, then the other as backup."""
+    table = {'gemini': (s.model or DEFAULT_MODEL, _call_gemini, s.api_key),
+             'groq': (s.groq_model or GROQ_DEFAULT_MODEL, _call_groq, s.groq_api_key)}
+    order = [only] if only else [s.provider or 'gemini'] + [p for p in table if p != (s.provider or 'gemini')]
+    return [(p, table[p][0], table[p][1]) for p in order if table[p][2]]
+
+
+def _generate(prompt, kind='email_write', place=None, only=None):
+    """Run a prompt on the configured AI. Returns (text, error, usage)."""
+    s = GeminiSetting.get()
+    if not s.is_active and not only:
+        err = 'AI is switched off. Turn it on in Integrations.'
         AIGenerationLog.objects.create(kind=kind, place=place, prompt=prompt[:2000], error=err)
         return None, err, None
+    providers = _providers(s, only)
+    if not providers:
+        err = 'No AI key added yet. Add a Gemini or Groq key in Integrations.'
+        AIGenerationLog.objects.create(kind=kind, place=place, prompt=prompt[:2000], error=err)
+        return None, err, None
+    errors = []
+    for name, model, call in providers:
+        try:
+            text, pt, ot, tt = call(s, prompt)
+        except Exception as e:
+            errors.append(f'{name}: {str(e)[:300]}')
+            AIGenerationLog.objects.create(kind=kind, model=model, place=place, prompt=prompt[:2000], error=str(e)[:1000])
+            continue
+        AIGenerationLog.objects.create(kind=kind, model=model, place=place, prompt=prompt[:2000], output=text[:5000],
+                                       prompt_tokens=pt, output_tokens=ot, total_tokens=tt)
+        return text, None, {'prompt_tokens': pt, 'output_tokens': ot, 'total_tokens': tt,
+                            'model': model, 'provider': name, 'fallback': bool(errors)}
+    return None, ' | '.join(errors), None
+
+
+def groq_models(api_key):
+    """Live list of chat models for a Groq key. Returns (ids, error)."""
+    import requests
     try:
-        resp = client.models.generate_content(model=s.model, contents=prompt)
-        text = (resp.text or '').strip()
-        usage = getattr(resp, 'usage_metadata', None)
-        prompt_tok = getattr(usage, 'prompt_token_count', 0) or 0
-        out_tok = getattr(usage, 'candidates_token_count', 0) or 0
-        total_tok = getattr(usage, 'total_token_count', prompt_tok + out_tok) or 0
-        AIGenerationLog.objects.create(
-            kind=kind, model=s.model, place=place,
-            prompt=prompt[:2000], output=text[:5000],
-            prompt_tokens=prompt_tok, output_tokens=out_tok, total_tokens=total_tok,
-        )
-        return text, None, {
-            'prompt_tokens': prompt_tok, 'output_tokens': out_tok, 'total_tokens': total_tok,
-            'model': s.model,
-        }
+        r = requests.get(f'{GROQ_URL}/models', headers={'Authorization': f'Bearer {api_key}'}, timeout=20)
+        if r.status_code != 200:
+            return [], f'Groq {r.status_code}: {r.text[:200]}'
+        ids = sorted(m['id'] for m in r.json().get('data', [])
+                     if not any(w in m['id'] for w in ('whisper', 'tts', 'guard', 'playai')))
+        return ids, None
     except Exception as e:
-        AIGenerationLog.objects.create(kind=kind, model=s.model, place=place,
-            prompt=prompt[:2000], error=str(e)[:1000])
-        return None, str(e), None
+        return [], str(e)[:200]
 
 
 def _place_context(place):

@@ -1,0 +1,190 @@
+{% extends 'scraper/base.html' %}
+{% block title %}Integrations — LeadHunt{% endblock %}
+{% block heading %}<span class="ui-h-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 2v4M15 2v4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M6 6h12v5a6 6 0 0 1-12 0Z"/><path d="M12 17v5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>Integrations{% endblock %}
+{% block subheading %}Sending accounts and AI — everything the campaigns run on{% endblock %}
+{% block content %}
+{% include 'scraper/_ui.html' %}
+<style>
+    .in-accts { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:14px; }
+    .in-acct { border:1px solid var(--border); border-radius:14px; padding:16px; background:var(--card); display:flex; flex-direction:column; gap:12px; }
+    .in-acct.off { opacity:.65; }
+    .in-top { display:flex; align-items:center; gap:12px; }
+    .in-av { width:44px; height:44px; border-radius:12px; display:grid; place-items:center; flex:none; font-weight:800; color:#fff;
+             background:linear-gradient(135deg,#ea4335,#fbbc05 55%,#34a853); font-size:18px; }
+    .in-mail { font-weight:700; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .in-bar { height:7px; border-radius:999px; background:var(--code-bg); overflow:hidden; }
+    .in-bar i { display:block; height:100%; border-radius:999px; }
+    .in-row { display:flex; justify-content:space-between; font-size:12px; color:var(--text-muted); margin-bottom:5px; }
+    .in-test { display:flex; gap:6px; }
+    .in-test .ui-input { height:32px; font-size:12.5px; }
+    .in-acts { display:flex; gap:6px; flex-wrap:wrap; }
+    .in-acts form { margin:0; }
+    .in-add { display:grid; place-items:center; text-align:center; border:2px dashed var(--border); border-radius:14px; padding:24px; min-height:190px;
+              text-decoration:none; color:var(--text-muted); transition:border-color .15s, color .15s, background .15s; }
+    .in-add:hover { border-color:var(--primary); color:var(--primary); background:rgba(99,102,241,.04); }
+    .in-add b { display:block; font-size:15px; color:var(--text); margin:8px 0 2px; }
+
+    .ai-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+    @media (max-width:980px) { .ai-grid { grid-template-columns:1fr; } }
+    .ai-card { border:1.5px solid var(--border); border-radius:14px; padding:16px; position:relative; transition:border-color .15s, box-shadow .15s; }
+    .ai-card.primary { border-color:var(--primary); box-shadow:0 10px 26px -16px rgba(79,70,229,.7); }
+    .ai-head { display:flex; align-items:center; gap:12px; margin-bottom:14px; }
+    .ai-logo { width:42px; height:42px; border-radius:12px; display:grid; place-items:center; font-weight:900; font-size:18px; color:#fff; flex:none; }
+    .ai-logo.g { background:linear-gradient(135deg,#4285f4,#9b72cb 55%,#d96570); }
+    .ai-logo.q { background:linear-gradient(135deg,#f55036,#ff8a3d); }
+    .ai-name { font-weight:800; color:var(--text); font-size:15px; }
+    .ai-use { margin-left:auto; display:inline-flex; align-items:center; gap:7px; font-size:12.5px; font-weight:700; color:var(--text-muted); cursor:pointer; }
+    .ai-use input { appearance:auto; width:16px; height:16px; margin:0; accent-color:var(--primary); }
+    .ai-f { margin-bottom:12px; }
+    .ai-res { margin-top:10px; font-size:13px; padding:10px 12px; border-radius:10px; display:none; line-height:1.5; overflow-wrap:anywhere; }
+    .ai-res.ok { display:block; background:#f0fdf4; color:#166534; border:1px solid #bbf7d0; }
+    .ai-res.bad { display:block; background:#fff1f2; color:#9f1239; border:1px solid #fecdd3; }
+    :root[data-theme="dark"] .ai-res.ok { background:#052e1b; color:#86efac; border-color:#14532d; }
+    :root[data-theme="dark"] .ai-res.bad { background:#3b0a14; color:#fda4af; border-color:#7f1d1d; }
+    .ai-bar { display:flex; align-items:center; gap:14px; flex-wrap:wrap; padding:12px 14px; border-radius:12px; background:var(--code-bg); margin-bottom:14px; font-size:13px; color:var(--text-muted); }
+    .ai-switch { display:inline-flex; align-items:center; gap:9px; cursor:pointer; font-weight:700; color:var(--text); }
+    .ai-switch input { position:absolute; opacity:0; width:1px; height:1px; }
+    .ai-switch .tr { width:38px; height:22px; border-radius:999px; background:#cbd5e1; position:relative; transition:background .2s; }
+    .ai-switch .tr::after { content:''; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:#fff; transition:transform .2s; box-shadow:0 1px 3px rgba(0,0,0,.25); }
+    .ai-switch input:checked + .tr { background:var(--primary); }
+    .ai-switch input:checked + .tr::after { transform:translateX(16px); }
+    .ai-key { display:flex; gap:6px; }
+    .ai-key .ui-input { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:13px; }
+</style>
+
+<section class="ui-card" id="accounts">
+    <div class="ui-card-head">
+        <h2><span class="ui-tile"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Zm2.3-.2 6.7 5.2 6.7-5.2Z"/></svg></span>Sending accounts <span class="ui-count">{{ accounts|length }}</span></h2>
+        <div class="tools"><a href="{% url 'email_account_new' %}" class="ui-btn primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Add Gmail account</a></div>
+    </div>
+    <div class="in-accts">
+        {% for a in accounts %}
+        <article class="in-acct {% if not a.is_active %}off{% endif %}">
+            <div class="in-top">
+                <span class="in-av" aria-hidden="true">{{ a.email|first|upper }}</span>
+                <div style="min-width:0;flex:1;">
+                    <div class="in-mail" title="{{ a.email }}">{{ a.email }}</div>
+                    <div class="ui-muted">{{ a.sender_name|default:a.name }}</div>
+                </div>
+                {% if a.is_default %}<span class="ui-pill violet">Default</span>{% endif %}
+                {% if a.is_active %}<span class="ui-pill green dot">Active</span>{% else %}<span class="ui-pill gray dot">Off</span>{% endif %}
+            </div>
+            <div>
+                <div class="in-row"><span>Sent today</span><b style="color:var(--text);">{{ a.sent_today }} / {{ a.daily_limit }}</b></div>
+                <div class="in-bar"><i style="width:{{ a.used_pct }}%;background:{% if a.used_pct >= 90 %}#e11d48{% elif a.used_pct >= 70 %}#f59e0b{% else %}#10b981{% endif %};"></i></div>
+                <div class="ui-muted" style="margin-top:6px;">{{ a.quota_remaining }} left today · {{ a.total_sent }} campaign emails in total</div>
+            </div>
+            <form method="post" action="{% url 'email_account_test' a.id %}" class="in-test">
+                {% csrf_token %}
+                <input class="ui-input" type="email" name="test_email" value="{{ user.email|default:a.email }}" aria-label="Send a connection test to" required>
+                <button class="ui-btn soft sm" type="submit" title="Sends a short test to check the app password">Test</button>
+            </form>
+            <div class="in-acts">
+                <a href="{% url 'email_account_edit' a.id %}" class="ui-btn sm warm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Edit</a>
+                <form method="post" action="{% url 'email_account_delete' a.id %}" style="margin-left:auto;" onsubmit="return confirm('Remove {{ a.email|escapejs }}? Past emails stay in history.');">
+                    {% csrf_token %}<button class="ui-btn danger sm" type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>Remove</button>
+                </form>
+            </div>
+        </article>
+        {% endfor %}
+        <a href="{% url 'email_account_new' %}" class="in-add"><div><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><b>Add another Gmail</b>More accounts = more emails per day</div></a>
+    </div>
+</section>
+
+<section class="ui-card" id="ai">
+    <div class="ui-card-head">
+        <h2><span class="ui-tile"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.9 5.6L19.5 9.5l-5.6 1.9L12 17l-1.9-5.6L4.5 9.5l5.6-1.9Z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9Z"/></svg></span>AI providers</h2>
+        <div class="tools ui-muted">{{ ai_today.requests }} AI request{{ ai_today.requests|pluralize }} today · {{ ai_today.total_tokens }} tokens</div>
+    </div>
+    <form method="post" action="{% url 'email_ai_save' %}" id="aiForm">
+        {% csrf_token %}
+        <div class="ai-bar">
+            <label class="ai-switch"><input type="checkbox" name="is_active" {% if s.is_active %}checked{% endif %}><span class="tr"></span>AI features on</label>
+            <span>The provider marked <b>“Use first”</b> runs every AI task. If it fails, the other one takes over automatically.</span>
+        </div>
+        <div class="ai-grid">
+            <div class="ai-card {% if s.provider == 'gemini' %}primary{% endif %}" data-p="gemini">
+                <div class="ai-head">
+                    <span class="ai-logo g">G</span>
+                    <div><div class="ai-name">Google Gemini</div><div class="ui-muted">{% if gemini_masked %}Key {{ gemini_masked }}{% else %}No key yet{% endif %}</div></div>
+                    <label class="ai-use"><input type="radio" name="provider" value="gemini" {% if s.provider == 'gemini' %}checked{% endif %}> Use first</label>
+                </div>
+                <div class="ai-f"><label class="ui-label">API key</label>
+                    <div class="ai-key"><input class="ui-input" type="password" name="api_key" autocomplete="off" placeholder="{% if gemini_masked %}Leave blank to keep the saved key{% else %}AIza…{% endif %}">
+                    {% if gemini_masked %}<button class="ui-btn sm danger" type="submit" name="clear" value="gemini" onclick="return confirm('Remove the Gemini key?')">Remove</button>{% endif %}</div>
+                    <p class="ui-hint">Get one at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--primary);font-weight:600;">aistudio.google.com/apikey ↗</a></p></div>
+                <div class="ai-f"><label class="ui-label">Model</label>
+                    <input class="ui-input" name="model" list="gemModels" value="{{ s.model }}">
+                    <datalist id="gemModels">{% for m in gemini_models %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}</datalist>
+                    <p class="ui-hint"><b>gemini-flash-lite-latest</b> is recommended — it never gets retired. <a href="#" data-load="gemini" style="color:var(--primary);font-weight:600;">Load every model my key can use</a></p></div>
+                <button class="ui-btn soft sm" type="button" data-test="gemini">Test Gemini</button>
+                <div class="ai-res" id="res-gemini"></div>
+            </div>
+
+            <div class="ai-card {% if s.provider == 'groq' %}primary{% endif %}" data-p="groq">
+                <div class="ai-head">
+                    <span class="ai-logo q">Q</span>
+                    <div><div class="ai-name">Groq</div><div class="ui-muted">{% if groq_masked %}Key {{ groq_masked }}{% else %}No key yet · very fast, generous free tier{% endif %}</div></div>
+                    <label class="ai-use"><input type="radio" name="provider" value="groq" {% if s.provider == 'groq' %}checked{% endif %}> Use first</label>
+                </div>
+                <div class="ai-f"><label class="ui-label">API key</label>
+                    <div class="ai-key"><input class="ui-input" type="password" name="groq_api_key" autocomplete="off" placeholder="{% if groq_masked %}Leave blank to keep the saved key{% else %}gsk_…{% endif %}">
+                    {% if groq_masked %}<button class="ui-btn sm danger" type="submit" name="clear" value="groq" onclick="return confirm('Remove the Groq key?')">Remove</button>{% endif %}</div>
+                    <p class="ui-hint">Get one at <a href="https://console.groq.com/keys" target="_blank" rel="noopener" style="color:var(--primary);font-weight:600;">console.groq.com/keys ↗</a></p></div>
+                <div class="ai-f"><label class="ui-label">Model</label>
+                    <input class="ui-input" name="groq_model" list="groqModels" value="{{ s.groq_model|default:groq_default }}">
+                    <datalist id="groqModels">{% for m in groq_suggestions %}<option value="{{ m }}">{% endfor %}</datalist>
+                    <p class="ui-hint"><b>llama-3.3-70b-versatile</b> writes best emails. <a href="#" data-load="groq" style="color:var(--primary);font-weight:600;">Load every model my key can use</a></p></div>
+                <button class="ui-btn soft sm" type="button" data-test="groq">Test Groq</button>
+                <div class="ai-res" id="res-groq"></div>
+            </div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:16px;">
+            <button class="ui-btn primary" type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>Save AI settings</button>
+            <span class="ui-hint" style="align-self:center;margin:0;">Test uses the saved key — save first after pasting a new one.</span>
+        </div>
+    </form>
+
+    {% if ai_recent %}
+    <div class="ui-table-wrap" style="margin-top:18px;">
+        <table class="ui-table" style="font-size:12.5px;">
+            <thead><tr><th>When</th><th>Task</th><th>Model</th><th>Result</th></tr></thead>
+            <tbody>{% for g in ai_recent %}<tr>
+                <td class="ui-muted" data-ago="{{ g.created_at|date:'c' }}">{{ g.created_at|date:'d M H:i' }}</td>
+                <td>{{ g.kind }}</td><td class="ui-muted">{{ g.model|default:"—" }}</td>
+                <td>{% if g.error %}<span class="ui-pill red" title="{{ g.error }}">Failed</span> <span class="ui-muted">{{ g.error|truncatechars:70 }}</span>{% else %}<span class="ui-pill green">OK</span> <span class="ui-muted">{{ g.total_tokens }} tokens</span>{% endif %}</td>
+            </tr>{% endfor %}</tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
+
+<script>
+(() => {
+    const csrf = document.querySelector('#aiForm [name=csrfmiddlewaretoken]').value;
+    document.querySelectorAll('[name=provider]').forEach(r => r.addEventListener('change', () =>
+        document.querySelectorAll('.ai-card').forEach(c => c.classList.toggle('primary', c.dataset.p === r.value && r.checked))));
+    async function postJSON(url, data) {
+        const fd = new FormData(); Object.entries(data).forEach(([k, v]) => fd.append(k, v)); fd.append('csrfmiddlewaretoken', csrf);
+        const r = await fetch(url, { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+        try { return await r.json(); } catch (_) { return { ok: false, error: 'Server error (' + r.status + '). Reload and try again.' }; }
+    }
+    document.querySelectorAll('[data-test]').forEach(b => b.addEventListener('click', async () => {
+        const p = b.dataset.test, box = document.getElementById('res-' + p), was = b.textContent;
+        b.disabled = true; b.textContent = 'Testing…'; box.className = 'ai-res';
+        const d = await postJSON("{% url 'email_ai_test' %}", { provider: p });
+        b.disabled = false; b.textContent = was;
+        box.className = 'ai-res ' + (d.ok ? 'ok' : 'bad');
+        box.textContent = d.ok ? `✓ Works (${d.usage.model}): “${d.output}”` : '✕ ' + d.error;
+    }));
+    document.querySelectorAll('[data-load]').forEach(a => a.addEventListener('click', async e => {
+        e.preventDefault();
+        const p = a.dataset.load, was = a.textContent; a.textContent = 'Loading…';
+        const r = await fetch("{% url 'email_ai_models' %}?provider=" + p); const d = await r.json();
+        a.textContent = d.ok ? `${d.models.length} models loaded — click the Model box to pick` : '✕ ' + d.error;
+        if (d.ok) { const dl = document.getElementById(p === 'groq' ? 'groqModels' : 'gemModels'); dl.innerHTML = d.models.map(m => `<option value="${m}">`).join(''); }
+        setTimeout(() => a.textContent = was, 5000);
+    }));
+})();
+</script>
+{% endblock %}

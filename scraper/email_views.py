@@ -48,8 +48,8 @@ def email_home(request):
 
 # ─── Accounts ──────────────────────────────────────────────
 def account_list(request):
-    accounts = EmailAccount.objects.all()
-    return render(request, 'scraper/email_accounts.html', {'accounts': accounts})
+    # Accounts are managed on the Integrations page, next to the AI keys.
+    return redirect('email_integrations')
 
 
 def account_form(request, account_id=None):
@@ -65,14 +65,20 @@ def account_form(request, account_id=None):
         if new_pass:
             account.app_password = new_pass.replace(' ', '')
         account.smtp_host = data.get('smtp_host', 'smtp.gmail.com').strip()
-        account.smtp_port = int(data.get('smtp_port', 587))
+        account.smtp_port = int(data.get('smtp_port') or 587)
         account.use_tls = data.get('use_tls') == 'on'
         account.is_default = data.get('is_default') == 'on'
         account.is_active = data.get('is_active') == 'on'
-        account.daily_limit = int(data.get('daily_limit', 400))
+        account.daily_limit = max(1, min(2000, int(data.get('daily_limit') or 400)))
+        if EmailAccount.objects.filter(email__iexact=account.email).exclude(pk=account.pk).exists():
+            messages.error(request, f'{account.email} is already added.')
+            return render(request, 'scraper/email_account_form.html', {'account': account})
+        if not account.app_password:
+            messages.error(request, 'Add the 16-character Gmail app password.')
+            return render(request, 'scraper/email_account_form.html', {'account': account})
         account.save()
-        messages.success(request, f'Account "{account.email}" saved.')
-        return redirect('email_accounts')
+        messages.success(request, f'Account "{account.email}" saved. Use “Test” to check the app password.')
+        return redirect('email_integrations')
     return render(request, 'scraper/email_account_form.html', {'account': account})
 
 
@@ -81,7 +87,7 @@ def account_delete(request, account_id):
     a = get_object_or_404(EmailAccount, id=account_id)
     a.delete()
     messages.success(request, 'Account deleted.')
-    return redirect('email_accounts')
+    return redirect('email_integrations')
 
 
 @require_POST
@@ -93,7 +99,7 @@ def account_test(request, account_id):
         messages.success(request, f'✅ Test email sent to {test_to}!')
     else:
         messages.error(request, f'❌ Failed: {err}')
-    return redirect('email_accounts')
+    return redirect('email_integrations')
 
 
 # ─── Templates ─────────────────────────────────────────────
@@ -105,7 +111,7 @@ def template_list(request):
     templates = list(templates.order_by('-is_active', 'name'))
     for t in templates:
         t.icon = _template_icon(t.name)
-    logs = EmailLog.objects.filter(template__isnull=False)
+    logs = EmailLog.objects.filter(template__isnull=False, is_test=False)
     sent = logs.filter(status='sent').count()
     failed = logs.filter(status='failed').count()
     opened = logs.filter(status='sent', opened_count__gt=0).count()
@@ -421,7 +427,11 @@ def email_history(request):
     status = request.GET.get('status', '').strip()
     q = request.GET.get('q', '').strip()
     logs = EmailLog.objects.select_related('account', 'template', 'place').all()
-    if status == 'opened':
+    if status and status != 'tests':
+        logs = logs.filter(is_test=False)          # tabs match the campaign counts
+    if status == 'tests':
+        logs = logs.filter(is_test=True)
+    elif status == 'opened':
         logs = logs.filter(opened_count__gt=0)
     elif status == 'clicked':
         logs = logs.filter(clicked_count__gt=0)
@@ -431,7 +441,7 @@ def email_history(request):
         logs = logs.filter(Q(to_email__icontains=q) | Q(subject__icontains=q))
     paginator = Paginator(logs, 25)
     page = paginator.get_page(request.GET.get('page'))
-    every = EmailLog.objects.all()
+    every = EmailLog.objects.filter(is_test=False)
     sent = every.filter(status='sent').count()
     opened = every.filter(status='sent', opened_count__gt=0).count()
     clicked = every.filter(status='sent', clicked_count__gt=0).count()
@@ -439,6 +449,7 @@ def email_history(request):
         'sent': sent, 'opened': opened, 'clicked': clicked,
         'failed': every.filter(status='failed').count(),
         'queued': every.filter(status='queued').count(),
+        'tests': EmailLog.objects.filter(is_test=True).count(),
         'all': every.count(),
         'open_rate': round(100 * opened / sent) if sent else 0,
         'click_rate': round(100 * clicked / sent) if sent else 0,

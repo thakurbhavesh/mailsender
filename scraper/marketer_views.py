@@ -4,6 +4,7 @@ from datetime import datetime, time, timedelta
 
 from django.db.models import Count, Q
 from django.shortcuts import render
+from django.urls import reverse
 from django.utils import timezone
 
 from .email_views import _template_icon
@@ -70,7 +71,7 @@ def email_dashboard(request):
     account_id = request.GET.get('account', '')
     template_id = request.GET.get('template', '')
 
-    logs = EmailLog.objects.all()
+    logs = EmailLog.objects.filter(is_test=False)
     if account_id.isdigit():
         logs = logs.filter(account_id=int(account_id))
     if template_id.isdigit():
@@ -210,3 +211,205 @@ def email_dashboard(request):
         'perf': perf, 'activity': activity, 'pipeline': pipeline,
         'has_filters': bool(account_id or template_id),
     })
+
+
+# ════════════════════════════════════════════════════════════════
+# Integrations: sending accounts + AI providers
+# ════════════════════════════════════════════════════════════════
+import json
+
+from django.contrib import messages
+from django.contrib.auth import update_session_auth_hash
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, redirect
+from django.views.decorators.http import require_POST
+
+from .ai_service import (DEFAULT_MODEL, GEMINI_MODELS, GROQ_DEFAULT_MODEL, _generate,
+                         fetch_available_models, groq_models, usage_stats)
+from .models import AIGenerationLog, GeminiSetting
+
+
+def _mask(key):
+    return f'{key[:4]}••••••••{key[-4:]}' if key and len(key) > 10 else ('••••' if key else '')
+
+
+def integrations(request):
+    s = GeminiSetting.get()
+    accounts = list(EmailAccount.objects.all())
+    for a in accounts:
+        a.reset_quota_if_needed()
+        a.used_pct = min(100, round(100 * a.sent_today / a.daily_limit)) if a.daily_limit else 0
+        a.total_sent = EmailLog.objects.filter(account=a, status='sent', is_test=False).count()
+    today = usage_stats(days=1)
+    return render(request, 'scraper/marketer/integrations.html', {
+        'accounts': accounts, 's': s,
+        'gemini_masked': _mask(s.api_key), 'groq_masked': _mask(s.groq_api_key),
+        'gemini_models': GEMINI_MODELS, 'groq_default': GROQ_DEFAULT_MODEL,
+        'ai_today': today,
+        'ai_recent': AIGenerationLog.objects.order_by('-created_at')[:6],
+        'groq_suggestions': ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'],
+    })
+
+
+@require_POST
+def ai_save(request):
+    s = GeminiSetting.get()
+    p = request.POST
+    if p.get('api_key', '').strip():
+        s.api_key = p['api_key'].strip()
+    if p.get('groq_api_key', '').strip():
+        s.groq_api_key = p['groq_api_key'].strip()
+    if p.get('clear') == 'gemini':
+        s.api_key = ''
+    if p.get('clear') == 'groq':
+        s.groq_api_key = ''
+    s.model = p.get('model', '').strip() or s.model or DEFAULT_MODEL
+    s.groq_model = p.get('groq_model', '').strip() or s.groq_model or GROQ_DEFAULT_MODEL
+    if p.get('provider') in dict(GeminiSetting.PROVIDERS):
+        s.provider = p['provider']
+    s.is_active = p.get('is_active') == 'on'
+    s.save()
+    messages.success(request, 'AI settings saved.')
+    return redirect(reverse('email_integrations') + '#ai')
+
+
+@require_POST
+def ai_test(request):
+    provider = request.POST.get('provider')
+    if provider not in dict(GeminiSetting.PROVIDERS):
+        provider = None
+    text, err, usage = _generate('In one short sentence, say hello to a sales team and wish them a good day.',
+                                 kind='test', only=provider)
+    if err:
+        return JsonResponse({'ok': False, 'error': err})
+    return JsonResponse({'ok': True, 'output': text, 'usage': usage})
+
+
+def ai_models(request):
+    s = GeminiSetting.get()
+    if request.GET.get('provider') == 'groq':
+        ids, err = groq_models(s.groq_api_key) if s.groq_api_key else ([], 'Add a Groq key first.')
+    else:
+        ids, err = fetch_available_models() if s.api_key else ([], 'Add a Gemini key first.')
+        ids = [i for i in ids if 'gemini' in i and not any(w in i for w in ('tts', 'audio', 'image', 'embedding', 'live'))]
+    return JsonResponse({'ok': err is None, 'models': ids, 'error': err})
+
+
+@require_POST
+def ai_draft(request):
+    """Write a template with AI, using merge fields so it personalises per lead."""
+    goal = request.POST.get('goal', '').strip()[:400] or 'first cold email introducing our product'
+    tone = request.POST.get('tone', 'friendly and professional')[:60]
+    product = request.POST.get('product', '').strip()[:600]
+    prompt = f"""You write B2B cold emails for Indian small and mid-sized businesses.
+
+What we sell: {product or 'TheChatNest — a private, self-hostable team chat with meetings, file sharing and built-in AI; plans from ₹149 per user per month; 14-day trial with no card.'}
+Goal of this email: {goal}
+Tone: {tone}
+
+Rules:
+- Under 130 words. One clear call to action. No hype, no "Dear Sir/Madam", no spam words (free!!!, urgent, guaranteed).
+- Personalise with these merge fields exactly as written: {{{{short_name}}}} (the company), {{{{category}}}}, {{{{city}}}}.
+- Do not invent statistics, prices or customer names beyond what is given above.
+- Body is simple HTML: <p> paragraphs, optional <ul><li>, <strong> for 1-2 key phrases. No <html>, <head> or <style>.
+
+Reply in exactly this format:
+SUBJECT: <under 55 characters>
+BODY:
+<the HTML>"""
+    text, err, usage = _generate(prompt, kind='email_write')
+    if err:
+        return JsonResponse({'ok': False, 'error': err})
+    subject, body = '', text
+    if 'SUBJECT:' in text and 'BODY:' in text:
+        subject = text.split('SUBJECT:', 1)[1].split('BODY:', 1)[0].strip()
+        body = text.split('BODY:', 1)[1].strip()
+    body = body.strip().removeprefix('```html').removeprefix('```').removesuffix('```').strip()
+    return JsonResponse({'ok': True, 'subject': subject[:200], 'body': body, 'usage': usage})
+
+
+# ════════════════════════════════════════════════════════════════
+# Test send: mail it to yourself, watch opens and clicks live
+# ════════════════════════════════════════════════════════════════
+@require_POST
+def send_test(request):
+    from django.core.validators import validate_email
+    from django.core.exceptions import ValidationError
+    from .email_service import get_default_account, send_test_copy
+    to = request.POST.get('to_email', '').strip()
+    try:
+        validate_email(to)
+    except ValidationError:
+        return JsonResponse({'ok': False, 'error': 'Enter a valid email address.'})
+    tpl = EmailTemplate.objects.filter(id=request.POST.get('template_id') or 0).first()
+    if not tpl:
+        return JsonResponse({'ok': False, 'error': 'Pick a template first.'})
+    acc_id = request.POST.get('account_id')
+    account = EmailAccount.objects.filter(id=acc_id, is_active=True).first() if acc_id else get_default_account()
+    if not account:
+        return JsonResponse({'ok': False, 'error': 'No sending account. Add one in Integrations.'})
+    place = Place.objects.filter(id=request.POST.get('place_id') or 0).first() \
+        or Place.objects.exclude(email='').order_by('-lead_score').first()
+    log = send_test_copy(account, tpl, to, place=place)
+    if log.status != 'sent':
+        return JsonResponse({'ok': False, 'error': log.error_message or 'Send failed.', 'log_id': log.id})
+    return JsonResponse({'ok': True, 'log_id': log.id, 'as_lead': place.name if place else '',
+                         'from': account.email, 'detail_url': reverse('email_log_detail', args=[log.id])})
+
+
+def log_status(request, log_id):
+    log = get_object_or_404(EmailLog, id=log_id)
+    fmt = lambda d: timezone.localtime(d).strftime('%d %b, %H:%M:%S') if d else None
+    return JsonResponse({
+        'status': log.status, 'error': log.error_message,
+        'sent_at': fmt(log.sent_at),
+        'opened': log.opened_count, 'opened_at': fmt(log.opened_at), 'last_opened_at': fmt(log.last_opened_at),
+        'clicked': log.clicked_count, 'clicks': [{'url': c.get('url', '')[:120], 'at': c.get('at', '')[:19].replace('T', ' ')}
+                                                 for c in (log.clicks or [])[-5:]],
+        'bounced': log.bounced,
+    })
+
+
+# ════════════════════════════════════════════════════════════════
+# Settings, help, search
+# ════════════════════════════════════════════════════════════════
+def settings_page(request):
+    u = request.user
+    if request.method == 'POST':
+        if request.POST.get('form') == 'password':
+            old, new1, new2 = (request.POST.get(k, '') for k in ('old', 'new1', 'new2'))
+            if not u.check_password(old):
+                messages.error(request, 'Current password is wrong.')
+            elif len(new1) < 8:
+                messages.error(request, 'New password needs at least 8 characters.')
+            elif new1 != new2:
+                messages.error(request, 'The two new passwords do not match.')
+            else:
+                u.set_password(new1)
+                u.save()
+                update_session_auth_hash(request, u)
+                messages.success(request, 'Password changed.')
+        else:
+            u.first_name = request.POST.get('first_name', '').strip()[:150]
+            u.last_name = request.POST.get('last_name', '').strip()[:150]
+            u.email = request.POST.get('email', '').strip()[:254]
+            u.save()
+            messages.success(request, 'Profile saved.')
+        return redirect('email_settings')
+    return render(request, 'scraper/marketer/settings.html', {})
+
+
+def help_page(request):
+    from .email_service import _get_base_url
+    return render(request, 'scraper/marketer/help.html', {'tracking_base': _get_base_url()})
+
+
+def search(request):
+    q = request.GET.get('q', '').strip()
+    leads = templates = logs = []
+    if q:
+        leads = (Place.objects.exclude(email='').filter(Q(name__icontains=q) | Q(email__icontains=q) | Q(category__icontains=q))
+                 .order_by('-lead_score')[:12])
+        templates = EmailTemplate.objects.filter(Q(name__icontains=q) | Q(subject__icontains=q))[:8]
+        logs = EmailLog.objects.filter(Q(to_email__icontains=q) | Q(subject__icontains=q)).order_by('-created_at')[:8]
+    return render(request, 'scraper/marketer/search.html', {'q': q, 'leads': leads, 'templates': templates, 'logs': logs})
