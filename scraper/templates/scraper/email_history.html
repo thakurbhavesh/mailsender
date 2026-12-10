@@ -1,54 +1,96 @@
 {% extends 'scraper/base.html' %}
-{% block heading %}📜 Email History{% endblock %}
-{% block subheading %}All sent emails and delivery status{% endblock %}
+{% block heading %}<span class="ui-h-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></span>Email History{% endblock %}
+{% block subheading %}Every email sent, and who opened or clicked it{% endblock %}
 {% block content %}
-<div class="card">
-    <div class="card-header">
-        <h2>Sent Emails <span class="h2-count">{{ page.paginator.count }} total</span></h2>
-        <form method="get" style="display:flex;gap:6px;">
-            <input type="text" name="q" value="{{ q }}" placeholder="🔍 Search email or subject...">
-            <select name="status">
-                <option value="">All</option>
-                <option value="sent" {% if status == 'sent' %}selected{% endif %}>Sent</option>
-                <option value="failed" {% if status == 'failed' %}selected{% endif %}>Failed</option>
-                <option value="queued" {% if status == 'queued' %}selected{% endif %}>Queued</option>
-            </select>
-            <button class="btn btn-primary btn-sm">Filter</button>
-            <a href="{% url 'email_history' %}" class="btn btn-secondary btn-sm">Reset</a>
+{% include 'scraper/_ui.html' %}
+
+<div class="ui-stats">
+    <div class="ui-stat"><span class="ic violet"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.6 10.3 20.4 3.1c.8-.3 1.6.5 1.3 1.3l-7.2 17.8c-.3.8-1.5.8-1.8 0l-2.6-6.5a1 1 0 0 0-.5-.5l-6.5-2.6c-.8-.3-.8-1.5 0-1.8Z"/></svg></span>
+        <div><div class="v">{{ stats.sent }}</div><div class="l">Delivered</div></div></div>
+    <div class="ui-stat"><span class="ic green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></span>
+        <div><div class="v">{{ stats.open_rate }}%</div><div class="l">Opened · {{ stats.opened }} email{{ stats.opened|pluralize }}</div></div></div>
+    <div class="ui-stat"><span class="ic blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span>
+        <div><div class="v">{{ stats.click_rate }}%</div><div class="l">Clicked · {{ stats.clicked }} email{{ stats.clicked|pluralize }}</div></div></div>
+    <div class="ui-stat"><span class="ic rose"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg></span>
+        <div><div class="v">{{ stats.failed }}</div><div class="l">Failed</div></div></div>
+</div>
+
+<section class="ui-card">
+    <div class="ui-card-head">
+        <h2><span class="ui-tile"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Zm2.3-.2 6.7 5.2 6.7-5.2Z"/></svg></span>Sent Emails <span class="ui-count">{{ page.paginator.count }}</span></h2>
+        <form method="get" class="tools" style="margin:0;">
+            {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+            <div class="ui-search" style="width:280px;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input class="ui-input" type="search" name="q" value="{{ q }}" placeholder="Search email or subject…" aria-label="Search">
+            </div>
+            <button class="ui-btn soft">Search</button>
+            {% if q or status %}<a href="{% url 'email_history' %}" class="ui-btn">Reset</a>{% endif %}
         </form>
     </div>
+
+    <nav class="ui-seg ui-tabs" aria-label="Filter by result" style="margin-bottom:14px;">
+        <a href="?{{ tab_qs }}" class="{% if not status %}on{% endif %}">All <span class="n">{{ stats.all }}</span></a>
+        <a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}status=sent" class="{% if status == 'sent' %}on{% endif %}">Delivered <span class="n">{{ stats.sent }}</span></a>
+        <a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}status=opened" class="{% if status == 'opened' %}on{% endif %}">Opened <span class="n">{{ stats.opened }}</span></a>
+        <a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}status=clicked" class="{% if status == 'clicked' %}on{% endif %}">Clicked <span class="n">{{ stats.clicked }}</span></a>
+        <a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}status=failed" class="{% if status == 'failed' %}on{% endif %}">Failed <span class="n">{{ stats.failed }}</span></a>
+        {% if stats.queued %}<a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}status=queued" class="{% if status == 'queued' %}on{% endif %}">Sending <span class="n">{{ stats.queued }}</span></a>{% endif %}
+    </nav>
+
     {% if page.object_list %}
-    <div class="table-wrap">
-    <table>
+    <div class="ui-table-wrap">
+    <table class="ui-table" style="table-layout:fixed;">
+        <colgroup><col style="width:24%"><col><col style="width:120px"><col style="width:120px"><col style="width:100px"><col style="width:130px"><col style="width:84px"></colgroup>
         <thead>
-            <tr><th>To</th><th>Subject</th><th>Template</th><th>From</th><th>Status</th><th>When</th><th></th></tr>
+            <tr><th>Recipient</th><th>Subject</th><th>Status</th><th title="Counted when the recipient's mail app loads images">Opened</th><th>Clicked</th><th>Sent</th><th></th></tr>
         </thead>
         <tbody>
         {% for log in page.object_list %}
             <tr>
-                <td><strong>{{ log.to_email }}</strong>{% if log.to_name %}<div style="font-size:12px;color:var(--text-muted);">{{ log.to_name }}</div>{% endif %}</td>
-                <td>{{ log.subject|truncatechars:50 }}</td>
-                <td style="font-size:13px;">{{ log.template.name|default:'—' }}</td>
-                <td style="font-size:12px;color:var(--text-muted);">{{ log.account.email|default:'—' }}</td>
-                <td>
-                    {% if log.status == 'sent' %}<span class="badge badge-completed">✓ Sent</span>
-                    {% elif log.status == 'failed' %}<span class="badge badge-failed" title="{{ log.error_message }}">✗ Failed</span>
-                    {% else %}<span class="badge badge-pending">⏳ Queued</span>{% endif %}
+                <td style="min-width:0;">
+                    <div class="ui-strong ui-trunc" title="{{ log.to_name|default:log.to_email }}">{{ log.to_name|default:log.to_email }}</div>
+                    <div class="ui-muted ui-trunc">{{ log.to_email }}</div>
                 </td>
-                <td style="font-size:12px;">{{ log.created_at|date:'M d, H:i' }}</td>
-                <td><a href="{% url 'email_log_detail' log.id %}" class="btn btn-secondary btn-sm">View</a></td>
+                <td style="min-width:0;">
+                    <div class="ui-trunc" title="{{ log.subject }}">{{ log.subject|default:"—" }}</div>
+                    <div class="ui-muted ui-trunc">{{ log.template.name|default:"Custom message" }}{% if log.account %} · from {{ log.account.email }}{% endif %}</div>
+                </td>
+                <td>
+                    {% if log.bounced %}<span class="ui-pill red dot" title="{{ log.bounce_reason }}">Bounced</span>
+                    {% elif log.status == 'sent' %}<span class="ui-pill green dot">Delivered</span>
+                    {% elif log.status == 'failed' %}<span class="ui-pill red dot" title="{{ log.error_message }}">Failed</span>
+                    {% else %}<span class="ui-pill amber dot">Sending</span>{% endif %}
+                </td>
+                <td>
+                    {% if log.opened_count %}<span class="ui-pill violet" title="First opened {{ log.opened_at|date:'d M, H:i' }}">👁 {{ log.opened_count }}×</span>
+                    <div class="ui-muted" style="margin-top:3px;" data-ago="{{ log.last_opened_at|default:log.opened_at|date:'c' }}"></div>
+                    {% elif log.status == 'sent' %}<span class="ui-muted">Not yet</span>{% else %}<span class="ui-muted">—</span>{% endif %}
+                </td>
+                <td>{% if log.clicked_count %}<span class="ui-pill blue">🔗 {{ log.clicked_count }}×</span>{% else %}<span class="ui-muted">—</span>{% endif %}</td>
+                <td><span class="ui-time" title="{{ log.sent_at|default:log.created_at|date:'d M Y, H:i' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span data-ago="{{ log.sent_at|default:log.created_at|date:'c' }}">{{ log.created_at|date:'d M, H:i' }}</span></span></td>
+                <td><a href="{% url 'email_log_detail' log.id %}" class="ui-btn soft sm">View</a></td>
             </tr>
         {% endfor %}
         </tbody>
     </table>
     </div>
-    <div class="pagination">
-        {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}&{{ request.GET.urlencode }}">←</a>{% endif %}
-        <span class="current">{{ page.number }} / {{ page.paginator.num_pages }}</span>
-        {% if page.has_next %}<a href="?page={{ page.next_page_number }}&{{ request.GET.urlencode }}">→</a>{% endif %}
+    <div class="ui-foot">
+        <span class="ui-muted">Showing {{ page.start_index }}–{{ page.end_index }} of {{ page.paginator.count }} emails</span>
+        {% if page.has_other_pages %}
+        <nav class="ui-pager" aria-label="Pages">
+            <a href="?{% if qs %}{{ qs }}&{% endif %}page={% if page.has_previous %}{{ page.previous_page_number }}{% else %}1{% endif %}" class="{% if not page.has_previous %}off{% endif %}" aria-label="Previous page">‹</a>
+            {% if page_window.0 > 1 %}<span class="gap">…</span>{% endif %}
+            {% for n in page_window %}{% if n == page.number %}<span class="cur">{{ n }}</span>{% else %}<a href="?{% if qs %}{{ qs }}&{% endif %}page={{ n }}">{{ n }}</a>{% endif %}{% endfor %}
+            {% if page.number|add:2 < page.paginator.num_pages %}<span class="gap">…</span>{% endif %}
+            <a href="?{% if qs %}{{ qs }}&{% endif %}page={% if page.has_next %}{{ page.next_page_number }}{% else %}{{ page.number }}{% endif %}" class="{% if not page.has_next %}off{% endif %}" aria-label="Next page">›</a>
+        </nav>
+        {% endif %}
     </div>
     {% else %}
-        <div class="empty"><div class="empty-icon">📭</div>No emails sent yet.</div>
+    <div class="ui-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+        <b>{% if q or status %}No emails match{% else %}No emails sent yet{% endif %}</b>
+        {% if not q and not status %}<a href="{% url 'compose_bulk' %}" style="color:var(--primary);font-weight:600;">Send your first campaign</a>{% endif %}</div>
     {% endif %}
-</div>
+</section>
 {% endblock %}

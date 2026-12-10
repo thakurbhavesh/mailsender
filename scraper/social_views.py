@@ -15,6 +15,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from .categories import category_options, apply_category
 from .models import Place, SocialTouch, SocialTemplate
 
 PLATFORMS = dict(SocialTouch.PLATFORM_CHOICES)
@@ -79,7 +80,9 @@ def social_outreach(request):
     platform = request.GET.get('platform', '').strip()
     state = request.GET.get('state', 'has_social').strip()
     status = request.GET.get('lead_status', '').strip()
-    category = request.GET.get('category', '').strip()
+    cat = request.GET.get('cat', '').strip()
+    if not cat and request.GET.get('category'):          # old links
+        cat = 'c:' + request.GET['category'].strip()
     sort = request.GET.get('sort', '-last_touch').strip()
 
     qs = _annotate_social(Place.objects.all())
@@ -89,8 +92,7 @@ def social_outreach(request):
                        Q(address__icontains=q))
     if status:
         qs = qs.filter(lead_status=status)
-    if category:
-        qs = qs.filter(category__iexact=category)
+    qs = apply_category(qs, cat)
     if platform in PROFILE_FIELDS:
         qs = qs.exclude(**{PROFILE_FIELDS[platform]: ''})
 
@@ -120,9 +122,11 @@ def social_outreach(request):
                            if stats['messaged'] else 0)
 
     try:
-        per_page = max(10, min(int(request.GET.get('per_page', 50)), 200))
+        per_page = int(request.GET.get('per_page', 25))
     except ValueError:
-        per_page = 50
+        per_page = 25
+    if per_page not in (10, 25, 50, 100):
+        per_page = 25
     page = Paginator(qs, per_page).get_page(request.GET.get('page'))
 
     # Latest touch per lead on this page, for the status column.
@@ -133,18 +137,35 @@ def social_outreach(request):
     for p in page:
         p.latest_touch = latest.get(p.id)
 
+    # Tab counts, matching the stats above, for the state tabs.
+    state_counts = {
+        'has_social': stats['with_social'],
+        'no_social': base.filter(no_social).count(),
+        'untouched': stats['untouched'],
+        'messaged': stats['messaged'],
+        'replied': stats['replied'],
+    }
+    params = request.GET.copy()
+    params.pop('page', None)
+    tab_params = params.copy()
+    tab_params.pop('state', None)
+    groups, ungrouped = category_options(Place.objects.all())
+    window = range(max(1, page.number - 2), min(page.paginator.num_pages, page.number + 2) + 1)
+
     return render(request, 'scraper/social/outreach.html', {
         'page': page, 'stats': stats, 'sort': sort, 'per_page': per_page,
         'q': q, 'platform': platform, 'state': state,
-        'lead_status': status, 'category': category,
-        'state_choices': STATE_CHOICES,
+        'lead_status': status, 'cat': cat,
+        'groups': groups, 'ungrouped': ungrouped,
+        'qs': params.urlencode(), 'tab_qs': tab_params.urlencode(),
+        'page_window': window, 'state_counts': state_counts,
+        'has_filters': any([q, platform, status, cat]),
+        'state_choices': [(v, l, state_counts.get(v)) for v, l in STATE_CHOICES],
         'sort_choices': SORT_CHOICES,
         'platform_choices': [(k, PLATFORMS[k]) for k in PROFILE_FIELDS],
         'action_choices': SocialTouch.ACTION_CHOICES,
         'status_choices': Place.LEAD_STATUS_CHOICES,
-        'total_filtered': qs.count(),
-        'categories': Place.objects.exclude(category='')
-            .values_list('category', flat=True).distinct().order_by('category'),
+        'total_filtered': page.paginator.count,
     })
 
 

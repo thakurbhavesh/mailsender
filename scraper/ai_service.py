@@ -58,8 +58,12 @@ GEMINI_MODELS = [
 
 
 def _client():
-    from google import genai
     s = GeminiSetting.get()
+    try:
+        from google import genai
+    except ImportError:
+        return None, s, ("Gemini library missing on the server. Run: pip install -r requirements-prod.txt "
+                         "(needs the google-genai package), then restart.")
     if not s.api_key or not s.is_active:
         return None, s, "Gemini not configured. Add API key in AI Settings."
     try:

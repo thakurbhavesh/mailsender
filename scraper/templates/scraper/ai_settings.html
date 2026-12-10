@@ -148,7 +148,17 @@ document.getElementById('testBtn').addEventListener('click', async () => {
         const r = await fetch("{% url 'ai_test' %}", {
             method: 'POST', body: fd, headers: {'X-CSRFToken': getCSRFToken()}
         });
-        const d = await r.json();
+        // A crash or an expired session returns an HTML page, not JSON — say what happened instead.
+        const raw = await r.text();
+        let d;
+        try { d = JSON.parse(raw); }
+        catch (_) {
+            d = { ok: false, error:
+                r.status === 403 ? 'Session expired or security check failed. Reload the page and try again.' :
+                r.redirected || r.status === 302 ? 'You were logged out. Reload the page and sign in again.' :
+                r.status >= 500 ? 'Server error (' + r.status + '). Check the server log; the Gemini library may be missing.' :
+                'Unexpected reply from the server (HTTP ' + r.status + ').' };
+        }
         btn.disabled = false; btn.textContent = '⚡ Run Test';
         if (!d.ok) {
             document.getElementById('testError').textContent = '❌ ' + d.error;

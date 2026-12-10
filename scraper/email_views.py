@@ -7,6 +7,7 @@ from django.urls import reverse
 from django.core.paginator import Paginator
 from django.db.models import Count, Q, Max
 
+from .categories import category_options, apply_category
 from .models import EmailAccount, EmailTemplate, EmailLog, Place, CategoryGroup, SequenceStep
 from .email_service import (
     send_one, send_test_email, send_bulk_async,
@@ -100,7 +101,61 @@ def template_list(request):
     if not templates.exists():
         seed_default_templates()
         templates = EmailTemplate.objects.all()
-    return render(request, 'scraper/email_templates.html', {'templates': templates})
+    templates = list(templates.order_by('-is_active', 'name'))
+    for t in templates:
+        t.icon = _template_icon(t.name)
+    logs = EmailLog.objects.filter(template__isnull=False)
+    sent = logs.filter(status='sent').count()
+    failed = logs.filter(status='failed').count()
+    opened = logs.filter(status='sent', opened_count__gt=0).count()
+    return render(request, 'scraper/email_templates.html', {
+        'templates': templates,
+        'active_count': sum(1 for t in templates if t.is_active),
+        'sent_count': sent,
+        'delivery_rate': round(100 * sent / (sent + failed)) if sent + failed else None,
+        'open_rate': round(100 * opened / sent) if sent else None,
+    })
+
+
+_TEMPLATE_ICONS = [
+    (('re-engage', 'reengage', 'win back', 'revive'), '📨'),
+    (('demo',), '💻'),
+    (('partner', 'collab'), '🤝'),
+    (('offer', 'promo', 'discount', 'deal'), '🎁'),
+    (('follow',), '🔁'),
+    (('cold', 'intro', 'first'), '❄️'),
+    (('thank',), '🙏'),
+    (('meeting', 'call', 'book'), '📅'),
+    (('festiv', 'diwali', 'holiday'), '🎉'),
+]
+
+
+def _template_icon(name):
+    n = (name or '').lower()
+    for words, icon in _TEMPLATE_ICONS:
+        if any(w in n for w in words):
+            return icon
+    return '✉️'
+
+
+@require_POST
+def template_duplicate(request, template_id):
+    t = get_object_or_404(EmailTemplate, id=template_id)
+    copy = EmailTemplate.objects.create(
+        name=f'{t.name} (copy)'[:100], subject=t.subject, body_html=t.body_html,
+        description=t.description, is_active=False,
+    )
+    messages.success(request, f'Copied "{t.name}". The copy starts inactive — edit it, then switch it on.')
+    return redirect('email_template_edit', template_id=copy.id)
+
+
+@require_POST
+def template_toggle(request, template_id):
+    t = get_object_or_404(EmailTemplate, id=template_id)
+    t.is_active = not t.is_active
+    t.save(update_fields=['is_active', 'updated_at'])
+    messages.success(request, f'"{t.name}" is now {"active" if t.is_active else "inactive"}.')
+    return redirect('email_templates')
 
 
 @require_POST
@@ -228,27 +283,6 @@ def send_bulk(request):
     return redirect('email_history')
 
 
-def _category_options():
-    """Grouped category choices for the send screen.
-
-    Returns (groups, ungrouped): groups is [(name, count)], ungrouped is the raw
-    categories AI has not sorted yet, [(raw, count)].
-    """
-    raw_counts = dict(
-        Place.objects.exclude(email='').exclude(category='').order_by()
-        .values('category').annotate(n=Count('id')).values_list('category', 'n')
-    )
-    mapping = dict(CategoryGroup.objects.values_list('raw', 'group'))
-    groups, ungrouped = {}, []
-    for raw, n in raw_counts.items():
-        if raw in mapping:
-            groups[mapping[raw]] = groups.get(mapping[raw], 0) + n
-        else:
-            ungrouped.append((raw, n))
-    groups = sorted(groups.items(), key=lambda g: (g[0] == 'Other', -g[1]))
-    return groups, sorted(ungrouped, key=lambda c: -c[1])
-
-
 def _rules_only_count():
     return CategoryGroup.objects.filter(source='rules').count()
 
@@ -271,11 +305,7 @@ def compose_bulk(request):
               .annotate(last_mailed=Max('emails__sent_at', filter=Q(emails__status='sent'))))
     if q:
         places = places.filter(Q(name__icontains=q) | Q(email__icontains=q) | Q(address__icontains=q))
-    if cat.startswith('g:'):
-        raws = CategoryGroup.objects.filter(group=cat[2:]).values_list('raw', flat=True)
-        places = places.filter(category__in=list(raws))
-    elif cat.startswith('c:'):
-        places = places.filter(category__iexact=cat[2:])
+    places = apply_category(places, cat)
     if job_id:
         places = places.filter(job_id=job_id)
     if status:
@@ -310,7 +340,7 @@ def compose_bulk(request):
     accounts = EmailAccount.objects.filter(is_active=True)
     templates = EmailTemplate.objects.filter(is_active=True)
     default_acc = get_default_account()
-    groups, ungrouped = _category_options()
+    groups, ungrouped = category_options(Place.objects.exclude(email=''))
     params = request.GET.copy()
     params.pop('page', None)
     tab_params = params.copy()
@@ -383,14 +413,36 @@ def email_history(request):
     status = request.GET.get('status', '').strip()
     q = request.GET.get('q', '').strip()
     logs = EmailLog.objects.select_related('account', 'template', 'place').all()
-    if status:
+    if status == 'opened':
+        logs = logs.filter(opened_count__gt=0)
+    elif status == 'clicked':
+        logs = logs.filter(clicked_count__gt=0)
+    elif status:
         logs = logs.filter(status=status)
     if q:
         logs = logs.filter(Q(to_email__icontains=q) | Q(subject__icontains=q))
-    paginator = Paginator(logs, 30)
+    paginator = Paginator(logs, 25)
     page = paginator.get_page(request.GET.get('page'))
+    every = EmailLog.objects.all()
+    sent = every.filter(status='sent').count()
+    opened = every.filter(status='sent', opened_count__gt=0).count()
+    clicked = every.filter(status='sent', clicked_count__gt=0).count()
+    stats = {
+        'sent': sent, 'opened': opened, 'clicked': clicked,
+        'failed': every.filter(status='failed').count(),
+        'queued': every.filter(status='queued').count(),
+        'all': every.count(),
+        'open_rate': round(100 * opened / sent) if sent else 0,
+        'click_rate': round(100 * clicked / sent) if sent else 0,
+    }
+    params = request.GET.copy()
+    params.pop('page', None)
+    tab_params = params.copy()
+    tab_params.pop('status', None)
+    window = range(max(1, page.number - 2), min(paginator.num_pages, page.number + 2) + 1)
     return render(request, 'scraper/email_history.html', {
-        'page': page, 'status': status, 'q': q,
+        'page': page, 'status': status, 'q': q, 'stats': stats,
+        'qs': params.urlencode(), 'tab_qs': tab_params.urlencode(), 'page_window': window,
     })
 
 

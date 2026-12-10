@@ -63,3 +63,20 @@ class EmailMarketerTests(TestCase):
         self.assertEqual(rule_group('Chinese restaurant'), 'Food & Hospitality')
         self.assertEqual(rule_group('Software company'), 'Software & IT')
         self.assertEqual(rule_group('2\n'), 'Other')
+
+    def test_duplicate_and_toggle_template(self):
+        tpl = EmailTemplate.objects.create(name='Base', subject='s', body_html='b', is_active=True)
+        self.client.post(f'/email/templates/{tpl.id}/duplicate/')
+        copy = EmailTemplate.objects.get(name='Base (copy)')
+        self.assertFalse(copy.is_active)
+        self.client.post(f'/email/templates/{tpl.id}/toggle/')
+        tpl.refresh_from_db()
+        self.assertFalse(tpl.is_active)
+
+    def test_social_and_history_pages(self):
+        self.assertEqual(self.client.get('/social/?per_page=10').status_code, 200)
+        html = self.client.get('/email/history/?status=opened').content.decode()
+        self.assertNotIn('b@mailed.test', html)          # sent but never opened
+        EmailLog.objects.update(opened_count=1)
+        html = self.client.get('/email/history/?status=opened').content.decode()
+        self.assertIn('b@mailed.test', html)

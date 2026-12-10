@@ -1,39 +1,76 @@
 {% extends 'scraper/base.html' %}
-{% block heading %}📧 Email Detail{% endblock %}
+{% block heading %}<span class="ui-h-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Zm2.3-.2 6.7 5.2 6.7-5.2Z"/></svg></span>Email Detail{% endblock %}
+{% block subheading %}To {{ log.to_name|default:log.to_email }}{% endblock %}
 {% block content %}
-<div class="row">
-    <div class="card">
-        <h2>Message</h2>
-        <div style="background:#f8fafc;padding:14px;border-radius:8px;margin-bottom:12px;">
-            <strong>Subject:</strong> {{ log.subject }}
-        </div>
-        <div style="background:white;border:1px solid var(--border);padding:18px;border-radius:8px;max-height:600px;overflow-y:auto;">
-            {{ log.body_html|safe }}
-        </div>
-    </div>
-    <div>
-        <div class="card" style="margin-bottom:14px;">
-            <h2>Details</h2>
-            <table style="font-size:13px;">
-                <tr><td style="padding:6px 0;color:var(--text-muted);">To:</td><td><strong>{{ log.to_email }}</strong></td></tr>
-                {% if log.to_name %}<tr><td style="padding:6px 0;color:var(--text-muted);">Name:</td><td>{{ log.to_name }}</td></tr>{% endif %}
-                <tr><td style="padding:6px 0;color:var(--text-muted);">From:</td><td>{{ log.account.email|default:'—' }}</td></tr>
-                <tr><td style="padding:6px 0;color:var(--text-muted);">Template:</td><td>{{ log.template.name|default:'—' }}</td></tr>
-                <tr><td style="padding:6px 0;color:var(--text-muted);">Status:</td><td>
-                    {% if log.status == 'sent' %}<span class="badge badge-completed">✓ Sent</span>
-                    {% elif log.status == 'failed' %}<span class="badge badge-failed">✗ Failed</span>
-                    {% else %}<span class="badge badge-pending">⏳ Queued</span>{% endif %}
-                </td></tr>
-                <tr><td style="padding:6px 0;color:var(--text-muted);">Created:</td><td>{{ log.created_at|date:'M d Y, H:i' }}</td></tr>
-                {% if log.sent_at %}<tr><td style="padding:6px 0;color:var(--text-muted);">Sent:</td><td>{{ log.sent_at|date:'M d Y, H:i' }}</td></tr>{% endif %}
-            </table>
-            {% if log.error_message %}
-            <div style="background:#fee2e2;color:#991b1b;padding:10px;border-radius:8px;margin-top:12px;font-size:13px;">
-                <strong>Error:</strong> {{ log.error_message }}
+{% include 'scraper/_ui.html' %}
+<style>
+    .ld-grid { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:18px; align-items:start; }
+    @media (max-width:1080px) { .ld-grid { grid-template-columns:1fr; } }
+    .ld-subject { font-size:18px; font-weight:700; color:var(--text); margin:0 0 4px; }
+    .ld-steps { list-style:none; margin:0; padding:0; }
+    .ld-steps li { display:flex; gap:12px; padding:0 0 16px; position:relative; }
+    .ld-steps li:not(:last-child)::after { content:''; position:absolute; left:13px; top:28px; bottom:2px; width:2px; background:var(--border); }
+    .ld-steps .dot { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; flex:none; font-size:13px; }
+    .ld-steps .dot.done { background:#dcfce7; color:#15803d; }
+    .ld-steps .dot.wait { background:var(--code-bg); color:var(--text-muted); border:1px dashed var(--border); }
+    .ld-steps .dot.bad { background:#ffe4e6; color:#be123c; }
+    .ld-steps b { display:block; font-size:13.5px; color:var(--text); }
+    .ld-click { font-size:12px; color:var(--text-muted); margin-top:4px; overflow-wrap:anywhere; }
+</style>
+
+<div class="ld-grid">
+    <section class="ui-card">
+        <div class="ui-card-head" style="align-items:flex-start;">
+            <div style="min-width:0;flex:1;">
+                <p class="ld-subject">{{ log.subject|default:"(no subject)" }}</p>
+                <div class="ui-muted">{{ log.template.name|default:"Custom message" }}</div>
             </div>
-            {% endif %}
+            <div class="tools">
+                {% if log.bounced %}<span class="ui-pill red dot">Bounced</span>
+                {% elif log.status == 'sent' %}<span class="ui-pill green dot">Delivered</span>
+                {% elif log.status == 'failed' %}<span class="ui-pill red dot">Failed</span>
+                {% else %}<span class="ui-pill amber dot">Sending</span>{% endif %}
+            </div>
         </div>
-        <a href="{% url 'email_history' %}" class="btn btn-secondary">← Back to History</a>
-    </div>
+        {% if log.error_message %}
+        <div class="ui-pill red" style="display:block;border-radius:10px;padding:10px 12px;font-weight:500;margin-bottom:14px;white-space:normal;"><b>Error:</b> {{ log.error_message }}</div>
+        {% endif %}
+        {% if log.body_html %}
+        <iframe class="ui-frame" style="height:620px;" sandbox title="Email body" srcdoc="{{ log.body_html }}"></iframe>
+        {% else %}
+        <div class="ui-empty"><b>No message body</b>This email was stopped before it was written (quota or suppression).</div>
+        {% endif %}
+    </section>
+
+    <aside>
+        <section class="ui-card">
+            <div class="ui-card-head"><h2><span class="ui-tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>Tracking</h2></div>
+            <ol class="ld-steps">
+                <li><span class="dot {% if log.status == 'sent' %}done{% elif log.status == 'failed' %}bad{% else %}wait{% endif %}">{% if log.status == 'failed' %}✕{% else %}✓{% endif %}</span>
+                    <div><b>{% if log.status == 'sent' %}Sent{% elif log.status == 'failed' %}Not delivered{% else %}Waiting to send{% endif %}</b>
+                    <span class="ui-muted">{{ log.sent_at|default:log.created_at|date:'d M Y, H:i' }}</span></div></li>
+                <li><span class="dot {% if log.opened_count %}done{% else %}wait{% endif %}">👁</span>
+                    <div><b>{% if log.opened_count %}Opened {{ log.opened_count }} time{{ log.opened_count|pluralize }}{% else %}Not opened yet{% endif %}</b>
+                    {% if log.opened_at %}<span class="ui-muted">First {{ log.opened_at|date:'d M, H:i' }}{% if log.last_opened_at and log.last_opened_at != log.opened_at %} · last {{ log.last_opened_at|date:'d M, H:i' }}{% endif %}</span>{% endif %}</div></li>
+                <li><span class="dot {% if log.clicked_count %}done{% else %}wait{% endif %}">🔗</span>
+                    <div><b>{% if log.clicked_count %}Clicked {{ log.clicked_count }} time{{ log.clicked_count|pluralize }}{% else %}No link clicked{% endif %}</b>
+                    {% for c in log.clicks|slice:"-3:" %}<div class="ld-click">{{ c.url|truncatechars:60 }}</div>{% endfor %}</div></li>
+            </ol>
+            <p class="ui-hint" style="margin:0;">Opens count when the recipient's mail app loads images, so some opens are missed and some apps (Apple Mail) open every message automatically.</p>
+        </section>
+
+        <section class="ui-card">
+            <div class="ui-card-head"><h2><span class="ui-tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg></span>Details</h2></div>
+            <dl class="ui-kv">
+                <dt>To</dt><dd>{{ log.to_email }}</dd>
+                {% if log.to_name %}<dt>Name</dt><dd>{{ log.to_name }}</dd>{% endif %}
+                <dt>From</dt><dd>{{ log.account.email|default:"—" }}</dd>
+                <dt>Template</dt><dd>{{ log.template.name|default:"—" }}</dd>
+                <dt>Created</dt><dd>{{ log.created_at|date:'d M Y, H:i' }}</dd>
+                {% if log.sent_at %}<dt>Sent</dt><dd>{{ log.sent_at|date:'d M Y, H:i' }}</dd>{% endif %}
+            </dl>
+        </section>
+        <a href="{% url 'email_history' %}" class="ui-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>Back to History</a>
+    </aside>
 </div>
 {% endblock %}

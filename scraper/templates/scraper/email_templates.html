@@ -1,61 +1,168 @@
 {% extends 'scraper/base.html' %}
-{% block heading %}📝 Email Templates{% endblock %}
+{% block heading %}<span class="ui-h-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Zm2.3-.2 6.7 5.2 6.7-5.2Z"/></svg></span>Email Templates{% endblock %}
 {% block subheading %}Reusable templates with personalization{% endblock %}
 {% block content %}
-<div class="card">
-    <div class="card-header">
-        <h2>Templates <span class="h2-count">{{ templates|length }}</span></h2>
-        <div style="display:flex;gap:6px;">
-            <form method="post" action="{% url 'restore_default_templates' %}" onsubmit="return confirm('Refresh the 6 default templates with the latest professional designs? Your custom templates will not be touched.');">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-secondary">✨ Restore Defaults</button>
-            </form>
-            <a href="{% url 'email_template_new' %}" class="btn btn-primary">+ New Template</a>
-        </div>
-    </div>
+{% include 'scraper/_ui.html' %}
+<style>
+    .tp-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(345px,1fr)); gap:14px; }
+    .tp-card { display:flex; flex-direction:column; gap:12px; padding:14px; border:1px solid var(--border); border-radius:14px; background:var(--card);
+               transition:border-color .15s, box-shadow .2s, transform .2s; }
+    .tp-card:hover { border-color:rgba(99,102,241,.4); box-shadow:0 10px 28px -12px rgba(79,70,229,.35); }
+    .tp-card.off { opacity:.72; }
+    .tp-top { display:flex; gap:14px; align-items:flex-start; }
+    .tp-art { width:76px; height:76px; flex:none; border-radius:14px; display:grid; place-items:center; font-size:36px;
+              background:linear-gradient(140deg,#eef2ff,#f5f3ff 60%,#fdf4ff); box-shadow:inset 0 0 0 1px rgba(99,102,241,.12); }
+    :root[data-theme="dark"] .tp-art { background:linear-gradient(140deg,#1e1b4b,#2e1065); }
+    .tp-info { flex:1; min-width:0; }
+    .tp-row { display:flex; align-items:center; gap:8px; }
+    .tp-name { font-size:15px; font-weight:700; color:var(--text); margin:0; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .tp-desc { font-size:13px; color:var(--text-muted); margin:4px 0 0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    .tp-subject { font-size:12.5px; color:var(--text); margin-top:6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .tp-subject span { color:var(--text-muted); }
+    .tp-meta { display:flex; gap:10px; justify-content:flex-end; font-size:11.5px; color:var(--text-muted); border-top:1px solid var(--border); padding-top:10px; }
+    .tp-meta span { display:inline-flex; align-items:center; gap:4px; }
+    .tp-meta svg { width:12px; height:12px; }
+    .tp-actions { display:flex; gap:6px; flex-wrap:wrap; }
+    .tp-actions .ui-btn.sm { padding:0 9px; }
+    .tp-actions form { margin:0; }
+    .tp-actions .push { margin-left:auto; }
 
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;">
-    {% for t in templates %}
-        <div class="card" style="border:1.5px solid var(--border);">
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px;">
-                <div>
-                    <h3 style="font-size:15px;font-weight:700;">{{ t.name }}</h3>
-                    {% if t.description %}<p style="font-size:12px;color:var(--text-muted);margin-top:2px;">{{ t.description }}</p>{% endif %}
-                </div>
-                {% if t.is_active %}<span class="badge badge-completed">Active</span>{% else %}<span class="badge badge-failed">Off</span>{% endif %}
-            </div>
-            <div style="background:#f8fafc;padding:10px;border-radius:8px;font-size:13px;margin:10px 0;">
-                <strong>Subject:</strong> {{ t.subject|truncatechars:60 }}
-            </div>
-            <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">
-                Used <strong>{{ t.times_used }}</strong> times · Updated {{ t.updated_at|date:'M d' }}
-            </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <a href="{% url 'email_template_preview' t.id %}" class="btn btn-secondary btn-sm">👁️ Preview</a>
-                <a href="{% url 'email_template_edit' t.id %}" class="btn btn-secondary btn-sm">✏️ Edit</a>
-                <a href="{% url 'compose_bulk' %}?template={{ t.id }}" class="btn btn-primary btn-sm">Use →</a>
-                <form method="post" action="{% url 'email_template_delete' t.id %}" style="display:inline;margin-left:auto;" onsubmit="return confirm('Delete?');">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-danger btn-sm">Delete</button>
-                </form>
-            </div>
-        </div>
-    {% empty %}
-        <div class="empty"><div class="empty-icon">📝</div>No templates yet.</div>
-    {% endfor %}
-    </div>
+    /* List view */
+    .tp-grid.list { grid-template-columns:1fr; gap:8px; }
+    .tp-grid.list .tp-card { flex-direction:row; align-items:center; padding:10px 14px; }
+    .tp-grid.list .tp-top { flex:1; min-width:0; align-items:center; }
+    .tp-grid.list .tp-art { width:46px; height:46px; font-size:22px; border-radius:11px; }
+    .tp-grid.list .tp-desc { -webkit-line-clamp:1; }
+    .tp-grid.list .tp-subject { display:none; }
+    .tp-grid.list .tp-meta { border:0; padding:0; flex-direction:column; gap:2px; align-items:flex-end; }
+    @media (max-width:900px) { .tp-grid.list .tp-card { flex-direction:column; align-items:stretch; } }
+</style>
 
-    <div style="margin-top:20px;background:#f8fafc;padding:14px;border-radius:10px;">
-        <strong style="font-size:13px;">💡 Available placeholders:</strong>
-        {% verbatim %}
-        <code style="font-size:12px;background:white;padding:4px 8px;border-radius:4px;display:inline-block;margin:4px;">{{name}}</code>
-        <code style="font-size:12px;background:white;padding:4px 8px;border-radius:4px;display:inline-block;margin:4px;">{{category}}</code>
-        <code style="font-size:12px;background:white;padding:4px 8px;border-radius:4px;display:inline-block;margin:4px;">{{address}}</code>
-        <code style="font-size:12px;background:white;padding:4px 8px;border-radius:4px;display:inline-block;margin:4px;">{{phone}}</code>
-        <code style="font-size:12px;background:white;padding:4px 8px;border-radius:4px;display:inline-block;margin:4px;">{{website}}</code>
-        <code style="font-size:12px;background:white;padding:4px 8px;border-radius:4px;display:inline-block;margin:4px;">{{city}}</code>
-        <code style="font-size:12px;background:white;padding:4px 8px;border-radius:4px;display:inline-block;margin:4px;">{{rating}}</code>
-        {% endverbatim %}
+<div class="ui-top">
+    <div class="ui-stats">
+        <div class="ui-stat"><span class="ic violet"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.6 10.3 20.4 3.1c.8-.3 1.6.5 1.3 1.3l-7.2 17.8c-.3.8-1.5.8-1.8 0l-2.6-6.5a1 1 0 0 0-.5-.5l-6.5-2.6c-.8-.3-.8-1.5 0-1.8Z"/></svg></span>
+            <div><div class="v">{{ templates|length }}</div><div class="l">Total templates</div></div></div>
+        <div class="ui-stat"><span class="ic green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg></span>
+            <div><div class="v">{{ active_count }}</div><div class="l">Active templates</div></div></div>
+        <div class="ui-stat"><span class="ic blue"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Zm2.3-.2 6.7 5.2 6.7-5.2Z"/></svg></span>
+            <div><div class="v">{{ sent_count }}</div><div class="l">Sent with templates</div></div></div>
+        <div class="ui-stat"><span class="ic rose"><svg viewBox="0 0 24 24" fill="currentColor"><path d="m12 2 3 6.3 6.9.9-5 4.8 1.2 6.8L12 17.6 5.9 20.8 7.1 14l-5-4.8 6.9-.9Z"/></svg></span>
+            <div><div class="v">{% if open_rate is not None %}{{ open_rate }}%{% else %}—{% endif %}</div><div class="l">Open rate{% if delivery_rate is not None %} · {{ delivery_rate }}% delivered{% endif %}</div></div></div>
+    </div>
+    <div style="display:flex;gap:10px;">
+        <form method="post" action="{% url 'restore_default_templates' %}" style="margin:0;" onsubmit="return confirm('Refresh the 6 default templates with the latest designs? Your own templates are not touched.');">
+            {% csrf_token %}
+            <button type="submit" class="ui-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Restore Defaults</button>
+        </form>
+        <a href="{% url 'email_template_new' %}" class="ui-btn primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>New Template</a>
     </div>
 </div>
+
+<section class="ui-card">
+    <div class="ui-card-head">
+        <h2><span class="ui-tile"><svg viewBox="0 0 24 24" fill="currentColor"><path d="m12 2 10 5-10 5L2 7Z"/><path d="m2 12 10 5 10-5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m2 17 10 5 10-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>Templates <span class="ui-count" id="tpCount">{{ templates|length }}</span></h2>
+        <div class="tools">
+            <div class="ui-search" style="width:240px;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input class="ui-input" type="search" id="tpSearch" placeholder="Search templates…" aria-label="Search templates">
+            </div>
+            <select class="ui-select" id="tpStatus" style="width:140px;" aria-label="Status">
+                <option value="">All Status</option>
+                <option value="on">Active</option>
+                <option value="off">Inactive</option>
+            </select>
+            <div class="ui-seg" role="group" aria-label="Layout">
+                <button type="button" id="vGrid" class="on"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>Grid</button>
+                <button type="button" id="vList"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>List</button>
+            </div>
+        </div>
+    </div>
+
+    {% if templates %}
+    <div class="tp-grid" id="tpGrid">
+    {% for t in templates %}
+        <article class="tp-card {% if not t.is_active %}off{% endif %}" data-name="{{ t.name|lower }} {{ t.description|lower }} {{ t.subject|lower }}" data-status="{% if t.is_active %}on{% else %}off{% endif %}">
+            <div class="tp-top">
+                <div class="tp-art" aria-hidden="true">{{ t.icon }}</div>
+                <div class="tp-info">
+                    <div class="tp-row">
+                        <h3 class="tp-name" title="{{ t.name }}">{{ t.name }}</h3>
+                        {% if t.is_active %}<span class="ui-pill green dot">Active</span>{% else %}<span class="ui-pill gray dot">Inactive</span>{% endif %}
+                        <div class="ui-menu-wrap">
+                            <button type="button" class="ui-btn icon sm" style="border:0;background:none;" data-menu="tm{{ t.id }}" aria-label="More for {{ t.name }}"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
+                            <div class="ui-menu" id="tm{{ t.id }}" hidden>
+                                <a href="{% url 'email_template_edit' t.id %}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Edit</a>
+                                <form method="post" action="{% url 'email_template_duplicate' t.id %}">{% csrf_token %}<button type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>Duplicate</button></form>
+                                <form method="post" action="{% url 'email_template_toggle' t.id %}">{% csrf_token %}<button type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="7" width="20" height="10" rx="5"/><circle cx="{% if t.is_active %}17{% else %}7{% endif %}" cy="12" r="2.5" fill="currentColor"/></svg>{% if t.is_active %}Deactivate{% else %}Activate{% endif %}</button></form>
+                                <hr>
+                                <form method="post" action="{% url 'email_template_delete' t.id %}" onsubmit="return confirm('Delete &quot;{{ t.name|escapejs }}&quot;? This cannot be undone.');">{% csrf_token %}<button type="submit" class="bad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>Delete</button></form>
+                            </div>
+                        </div>
+                    </div>
+                    <p class="tp-desc">{{ t.description|default:"No description" }}</p>
+                    <div class="tp-subject" title="{{ t.subject }}"><span>Subject:</span> {{ t.subject }}</div>
+                </div>
+            </div>
+            <div class="tp-meta">
+                <span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.6 10.3 20.4 3.1c.8-.3 1.6.5 1.3 1.3l-7.2 17.8c-.3.8-1.5.8-1.8 0l-2.6-6.5a1 1 0 0 0-.5-.5l-6.5-2.6c-.8-.3-.8-1.5 0-1.8Z"/></svg>Used {{ t.times_used }} time{{ t.times_used|pluralize }}</span>
+                <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Updated {{ t.updated_at|date:'M d' }}</span>
+            </div>
+            <div class="tp-actions">
+                <a href="{% url 'email_template_preview' t.id %}" class="ui-btn sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Preview</a>
+                <a href="{% url 'email_template_edit' t.id %}" class="ui-btn sm warm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Edit</a>
+                <div class="ui-menu-wrap">
+                    <button type="button" class="ui-btn primary sm" data-menu="tu{{ t.id }}" {% if not t.is_active %}disabled title="Activate it first"{% endif %}>Use<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+                    <div class="ui-menu" id="tu{{ t.id }}" hidden style="left:0;right:auto;">
+                        <a href="{% url 'compose_bulk' %}?template={{ t.id }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>Send to new leads</a>
+                        <a href="{% url 'compose_bulk' %}?template={{ t.id }}&mailed=mailed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Follow up mailed leads</a>
+                    </div>
+                </div>
+                <form method="post" action="{% url 'email_template_delete' t.id %}" class="push" onsubmit="return confirm('Delete &quot;{{ t.name|escapejs }}&quot;? This cannot be undone.');">
+                    {% csrf_token %}
+                    <button type="submit" class="ui-btn danger sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>Delete</button>
+                </form>
+            </div>
+        </article>
+    {% endfor %}
+    </div>
+    <div class="ui-empty" id="tpNone" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><b>No templates match</b>Try another word or status.</div>
+    {% else %}
+    <div class="ui-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><b>No templates yet</b><a href="{% url 'email_template_new' %}" style="color:var(--primary);font-weight:600;">Create your first template</a></div>
+    {% endif %}
+
+    <div class="ui-codes" style="margin-top:16px;">
+        <span>💡 Available placeholders:</span>
+        {% verbatim %}<code>{{name}}</code><code>{{category}}</code><code>{{address}}</code><code>{{phone}}</code><code>{{website}}</code><code>{{city}}</code><code>{{rating}}</code>{% endverbatim %}
+    </div>
+    <div class="ui-foot"><span class="ui-muted" id="tpShowing">Showing {{ templates|length }} of {{ templates|length }} templates</span></div>
+</section>
+
+<script>
+(() => {
+    const grid = document.getElementById('tpGrid');
+    if (!grid) return;
+    const cards = [...grid.children];
+    const search = document.getElementById('tpSearch'), status = document.getElementById('tpStatus');
+    function apply() {
+        const q = search.value.trim().toLowerCase(), s = status.value;
+        let n = 0;
+        cards.forEach(c => {
+            const show = (!q || c.dataset.name.includes(q)) && (!s || c.dataset.status === s);
+            c.hidden = !show; if (show) n++;
+        });
+        document.getElementById('tpNone').hidden = n > 0;
+        document.getElementById('tpCount').textContent = n;
+        document.getElementById('tpShowing').textContent = `Showing ${n} of ${cards.length} templates`;
+    }
+    search.addEventListener('input', apply);
+    status.addEventListener('change', apply);
+    const vg = document.getElementById('vGrid'), vl = document.getElementById('vList');
+    function view(list) {
+        grid.classList.toggle('list', list); vl.classList.toggle('on', list); vg.classList.toggle('on', !list);
+        try { localStorage.setItem('tpView', list ? 'list' : 'grid'); } catch (_) {}
+    }
+    vg.onclick = () => view(false); vl.onclick = () => view(true);
+    try { if (localStorage.getItem('tpView') === 'list') view(true); } catch (_) {}
+})();
+</script>
 {% endblock %}
