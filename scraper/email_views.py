@@ -253,8 +253,12 @@ def compose_bulk(request):
     templates = EmailTemplate.objects.filter(is_active=True)
     default_acc = get_default_account()
     categories = sorted(set(Place.objects.exclude(category='').values_list('category', flat=True)))
+    params = request.GET.copy()
+    params.pop('page', None)
 
     return render(request, 'scraper/email_compose_bulk.html', {
+        'qs': params.urlencode(),
+        'has_filters': any([q, category, job_id, min_score, status]),
         'page': page, 'all_count': places.count(),
         'accounts': accounts, 'templates': templates,
         'default_account': default_acc,

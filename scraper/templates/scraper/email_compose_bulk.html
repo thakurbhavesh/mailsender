@@ -1,140 +1,346 @@
 {% extends 'scraper/base.html' %}
-{% block heading %}🚀 Compose & Send{% endblock %}
+{% block heading %}<span class="cs-h-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.6 10.3 20.4 3.1c.8-.3 1.6.5 1.3 1.3l-7.2 17.8c-.3.8-1.5.8-1.8 0l-2.6-6.5a1 1 0 0 0-.5-.5l-6.5-2.6c-.8-.3-.8-1.5 0-1.8Z"/></svg></span>Compose &amp; Send{% endblock %}
 {% block subheading %}Send personalized bulk emails to selected leads{% endblock %}
 {% block content %}
+<style>
+    .cs-h-ico { display:inline-flex; width:30px; height:30px; color:var(--primary); vertical-align:-5px; margin-right:10px; }
+    .cs-h-ico svg { width:100%; height:100%; transform:rotate(-12deg); }
+
+    .cs-grid { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:18px; align-items:start; }
+    @media (max-width: 1080px) { .cs-grid { grid-template-columns:1fr; } }
+
+    .cs-card { background:var(--card); border:1px solid var(--border); border-radius:14px;
+               box-shadow:0 1px 2px rgba(15,23,42,.04), 0 4px 16px rgba(15,23,42,.04); padding:18px; }
+    .cs-side { display:flex; flex-direction:column; gap:14px; position:sticky; top:16px; }
+
+    .cs-title { display:flex; align-items:center; gap:10px; margin:0 0 14px; font-size:15px; font-weight:700; color:var(--text); }
+    .cs-title .tile { width:30px; height:30px; border-radius:8px; display:grid; place-items:center;
+                      background:rgba(99,102,241,.12); color:var(--primary); flex:none; }
+    .cs-title .tile svg { width:16px; height:16px; }
+    .cs-pill { font-size:12px; font-weight:600; padding:3px 10px; border-radius:999px;
+               background:rgba(99,102,241,.12); color:var(--primary-dark); font-variant-numeric:tabular-nums; }
+    :root[data-theme="dark"] .cs-pill { color:var(--primary-light); }
+
+    .cs-input, .cs-select { width:100%; height:40px; padding:0 12px; border:1px solid var(--border); border-radius:10px;
+               background:var(--input-bg); color:var(--text); font:inherit; font-size:14px; margin:0;
+               transition:border-color .15s, box-shadow .15s; }
+    .cs-input:focus, .cs-select:focus { outline:none; border-color:var(--primary); box-shadow:0 0 0 3px rgba(99,102,241,.15); }
+    .cs-search { position:relative; margin-bottom:12px; }
+    .cs-search svg { position:absolute; left:12px; top:50%; width:16px; height:16px; transform:translateY(-50%); color:var(--text-muted); pointer-events:none; }
+    .cs-search .cs-input { padding-left:36px; }
+    .cs-filters { display:grid; grid-template-columns:1fr 1fr 120px; gap:10px; margin-bottom:12px; }
+    @media (max-width: 640px) { .cs-filters { grid-template-columns:1fr; } }
+
+    .cs-bar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+    .cs-btn { display:inline-flex; align-items:center; gap:6px; height:34px; padding:0 14px; border-radius:9px;
+              font:inherit; font-size:13px; font-weight:600; cursor:pointer; text-decoration:none;
+              border:1px solid var(--border); background:var(--card); color:var(--text);
+              transition:background .15s, border-color .15s, transform .1s; }
+    .cs-btn:active { transform:scale(.97); }
+    .cs-btn svg { width:14px; height:14px; }
+    .cs-btn:hover { border-color:#cbd5e1; background:var(--card-hover); }
+    .cs-btn.soft { background:rgba(99,102,241,.10); border-color:transparent; color:var(--primary-dark); }
+    .cs-btn.soft:hover { background:rgba(99,102,241,.18); }
+    :root[data-theme="dark"] .cs-btn.soft { color:var(--primary-light); }
+    .cs-btn.chk { padding-left:10px; }
+    .cs-selcount { margin-left:auto; font-size:13px; color:var(--text-muted); font-variant-numeric:tabular-nums; }
+    .cs-selcount b { color:var(--primary); }
+
+    .cs-table { border:1px solid var(--border); border-radius:12px; max-height:460px; overflow:auto; }
+    .cs-table table { width:100%; border-collapse:collapse; margin:0; table-layout:fixed; }
+    .cs-table thead th { position:sticky; top:0; z-index:1; background:var(--card); text-align:left; font-size:12px; font-weight:600;
+                         color:var(--text-muted); padding:10px 12px; border-bottom:1px solid var(--border); }
+    .cs-table td { padding:9px 12px; border-bottom:1px solid var(--border); vertical-align:middle; }
+    .cs-table tbody tr { cursor:pointer; transition:background .12s; }
+    .cs-table tbody tr:hover { background:var(--card-hover); }
+    .cs-table tbody tr.on { background:rgba(99,102,241,.06); }
+    .cs-table tbody tr:last-child td { border-bottom:none; }
+    .cs-table input[type=checkbox], .cs-btn.chk input { appearance:auto; -webkit-appearance:checkbox; width:16px; min-width:16px; height:16px; padding:0; margin:0; border:0; accent-color:var(--primary); cursor:pointer; display:block; }
+    .cs-name { font-weight:600; font-size:14px; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .cs-mail { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .cs-mail { font-size:12px; color:var(--text-muted); margin-top:1px; }
+    .cs-cat { font-size:12px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+    .cs-pager { display:flex; justify-content:center; align-items:center; gap:8px; margin-top:14px; }
+    .cs-pager a, .cs-pager span { display:grid; place-items:center; min-width:34px; height:34px; padding:0 10px; border-radius:9px;
+                                  font-size:13px; font-weight:600; text-decoration:none; font-variant-numeric:tabular-nums; }
+    .cs-pager a { border:1px solid var(--border); color:var(--text); background:var(--card); }
+    .cs-pager a:hover { border-color:var(--primary); color:var(--primary); }
+    .cs-pager a.off { opacity:.4; pointer-events:none; }
+    .cs-pager span { background:var(--primary); color:#fff; padding:0 16px; }
+
+    .cs-hint { font-size:12px; color:var(--text-muted); margin:8px 0 0; }
+    .cs-label { display:block; font-size:13px; font-weight:600; color:var(--text); margin-bottom:6px; }
+    .cs-link { display:inline-block; font-size:12px; font-weight:600; color:var(--primary); margin-top:8px; text-decoration:none; }
+
+    .cs-send { position:relative; overflow:hidden; border:none; color:#fff;
+               background:linear-gradient(140deg,#6366f1 0%,#4f46e5 60%,#4338ca 100%);
+               box-shadow:0 10px 30px -10px rgba(79,70,229,.6); }
+    .cs-send .cs-title { color:#fff; }
+    .cs-send .cs-title .tile { background:rgba(255,255,255,.18); color:#fff; }
+    .cs-send p { font-size:13px; opacity:.85; margin:-6px 0 14px; }
+    .cs-send .deco { position:absolute; right:-6px; top:4px; width:84px; height:84px; opacity:.14; transform:rotate(-14deg); pointer-events:none; }
+    .cs-go { position:relative; width:100%; height:46px; border:none; border-radius:11px; background:#fff; color:#4338ca;
+             font:inherit; font-size:15px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px;
+             transition:transform .1s, box-shadow .15s, opacity .15s; font-variant-numeric:tabular-nums; }
+    .cs-go:hover:not(:disabled) { box-shadow:0 6px 18px rgba(0,0,0,.18); }
+    .cs-go:active:not(:disabled) { transform:scale(.98); }
+    .cs-go:disabled { opacity:.65; cursor:not-allowed; }
+    .cs-go svg { width:14px; height:14px; }
+    .cs-why { font-size:12px; opacity:.85; margin:10px 0 0; text-align:center; min-height:16px; }
+
+    .cs-alert { display:flex; gap:12px; align-items:flex-start; padding:14px 16px; border-radius:12px; margin-bottom:18px;
+                background:#fef2f2; border:1px solid #fecaca; color:#991b1b; font-size:14px; }
+    :root[data-theme="dark"] .cs-alert { background:#2a1215; border-color:#7f1d1d; color:#fca5a5; }
+
+    .cs-preview { margin-top:18px; }
+    .cs-preview-empty { display:flex; align-items:center; justify-content:center; gap:10px; min-height:110px; border:1px dashed var(--border);
+                        border-radius:12px; color:var(--text-muted); font-size:14px; background:var(--code-bg); }
+    .cs-subject { font-size:13px; color:var(--text-muted); margin-bottom:10px; }
+    .cs-subject b { color:var(--text); font-weight:600; }
+    .cs-frame { width:100%; height:420px; border:1px solid var(--border); border-radius:12px; background:#fff; }
+
+    .cs-empty { text-align:center; padding:48px 16px; color:var(--text-muted); }
+    .cs-empty svg { width:36px; height:36px; opacity:.5; margin-bottom:8px; }
+</style>
 
 {% if not default_account %}
-<div class="card" style="background:#fef2f2;border-color:#fca5a5;margin-bottom:18px;">
-    <h2 style="color:#991b1b;">⚠️ No Email Account Configured</h2>
-    <p style="color:#991b1b;font-size:14px;">Set up Gmail SMTP first.</p>
-    {% if IS_EMAIL_MARKETER %}<p style="color:#991b1b;font-size:13px;">Ask an admin to connect a sending account.</p>{% else %}<a href="{% url 'email_account_new' %}" class="btn btn-primary" style="margin-top:10px;">+ Add Gmail Account</a>{% endif %}
+<div class="cs-alert" role="alert">
+    <strong>No sending account connected.</strong>
+    <span>{% if IS_EMAIL_MARKETER %}Ask an admin to connect a Gmail account before sending.{% else %}<a href="{% url 'email_account_new' %}" style="color:inherit;font-weight:700;">Add a Gmail account</a> to start sending.{% endif %}</span>
 </div>
 {% endif %}
 
-<form method="post" action="{% url 'email_send_bulk' %}" id="sendForm">
-    {% csrf_token %}
-    <div class="row">
-        <div class="card">
-            <div class="card-header"><h2>1️⃣ Pick Recipients <span class="h2-count">{{ all_count }} match filter</span></h2></div>
-            <form method="get" class="filter-bar" style="margin-bottom:12px;">
-                <input type="text" name="q" value="{{ q }}" placeholder="🔍 Search..." style="flex:2;min-width:180px;">
-                <select name="category" style="min-width:140px;">
+{# The filter form and the send form are siblings: nesting them made "Filter" submit the send form. #}
+<form method="post" action="{% url 'email_send_bulk' %}" id="sendForm">{% csrf_token %}</form>
+
+<div class="cs-grid">
+    <section class="cs-card">
+        <h2 class="cs-title">
+            <span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+            Pick Recipients
+            <span class="cs-pill">{{ all_count }} {% if has_filters %}matching{% else %}total{% endif %} lead{{ all_count|pluralize }}</span>
+        </h2>
+
+        <form method="get" id="filterForm">
+            <div class="cs-search">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input class="cs-input" type="search" name="q" value="{{ q }}" placeholder="Search name, email or address…" aria-label="Search leads">
+            </div>
+            <div class="cs-filters">
+                <select class="cs-select" name="category" aria-label="Category">
                     <option value="">All Categories</option>
                     {% for c in categories %}<option value="{{ c }}" {% if c == category %}selected{% endif %}>{{ c }}</option>{% endfor %}
                 </select>
-                <select name="lead_status" style="min-width:130px;">
+                <select class="cs-select" name="lead_status" aria-label="Lead status">
                     <option value="">All Statuses</option>
                     {% for v,l in status_choices %}<option value="{{ v }}" {% if v == lead_status %}selected{% endif %}>{{ l }}</option>{% endfor %}
                 </select>
-                <input type="number" name="min_score" value="{{ min_score }}" placeholder="Min Score" style="width:100px;">
-                <button type="submit" class="btn btn-primary btn-sm">Filter</button>
-                <a href="{% url 'compose_bulk' %}" class="btn btn-secondary btn-sm">Reset</a>
-            </form>
-
-            {% if page.object_list %}
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                <label class="checkbox"><input type="checkbox" id="selectAll"> <strong>Select all on this page</strong></label>
-                <span style="font-size:13px;color:var(--text-muted);" id="selCount">0 selected</span>
+                <input class="cs-input" type="number" name="min_score" value="{{ min_score }}" placeholder="Min score" min="0" max="100" aria-label="Minimum score">
             </div>
-            <div class="table-wrap" style="max-height:480px;overflow-y:auto;">
+            {% if job_id %}<input type="hidden" name="job" value="{{ job_id }}">{% endif %}
+
+            <div class="cs-bar">
+                {% if page.object_list %}
+                <label class="cs-btn chk"><input type="checkbox" id="selectAll"> Select all on this page</label>
+                {% endif %}
+                <button type="submit" class="cs-btn soft">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h15a1.5 1.5 0 0 1 1.1 2.5L15 11.6V19a1 1 0 0 1-1.5.9l-3-1.8a1 1 0 0 1-.5-.9v-5.6L3.4 5.5A1.5 1.5 0 0 1 3 4.5Z"/></svg>
+                    Filter
+                </button>
+                {% if has_filters %}
+                <a href="{% url 'compose_bulk' %}" class="cs-btn">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+                    Reset
+                </a>
+                {% endif %}
+                {% if page.object_list %}<span class="cs-selcount" aria-live="polite"><b id="selCount">0</b> selected</span>{% endif %}
+            </div>
+        </form>
+
+        {% if page.object_list %}
+        <div class="cs-table">
             <table>
                 <thead>
-                    <tr><th style="width:30px;"></th><th>Name & Email</th><th>Score</th><th>Category</th></tr>
+                    <tr><th style="width:40px;"><span class="sr-only" style="position:absolute;left:-9999px;">Select</span></th><th>Name &amp; Email</th><th style="width:80px;">Score</th><th style="width:170px;">Category</th></tr>
                 </thead>
                 <tbody>
                 {% for p in page.object_list %}
                     <tr>
-                        <td><input type="checkbox" form="sendForm" name="place_ids" value="{{ p.id }}" class="rcp"></td>
-                        <td><strong>{{ p.name }}</strong><div style="font-size:12px;color:var(--text-muted);">{{ p.email }}</div></td>
+                        <td><input type="checkbox" form="sendForm" name="place_ids" value="{{ p.id }}" class="rcp" aria-label="Select {{ p.name }}"
+                            data-name="{{ p.name }}" data-category="{{ p.category }}" data-address="{{ p.address }}" data-phone="{{ p.phone }}" data-website="{{ p.website }}" data-rating="{{ p.rating|default_if_none:'' }}"></td>
+                        <td><div class="cs-name" title="{{ p.name }}">{{ p.name }}</div><div class="cs-mail">{{ p.email }}</div></td>
                         <td><span class="score-pill score-{% if p.lead_score >= 70 %}hi{% elif p.lead_score >= 40 %}md{% else %}lo{% endif %}">{{ p.lead_score }}</span></td>
-                        <td style="font-size:12px;">{{ p.category|truncatechars:20 }}</td>
+                        <td class="cs-cat" title="{{ p.category }}">{{ p.category|default:"—"|truncatechars:24 }}</td>
                     </tr>
                 {% endfor %}
                 </tbody>
             </table>
-            </div>
-            <div class="pagination">
-                {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}&{{ request.GET.urlencode }}">←</a>{% endif %}
-                <span class="current">{{ page.number }} / {{ page.paginator.num_pages }}</span>
-                {% if page.has_next %}<a href="?page={{ page.next_page_number }}&{{ request.GET.urlencode }}">→</a>{% endif %}
-            </div>
-            {% else %}
-                <div class="empty"><div class="empty-icon">📭</div>No leads with email match.</div>
-            {% endif %}
         </div>
-
-        <div>
-            <div class="card" style="margin-bottom:14px;">
-                <h2>2️⃣ From Account</h2>
-                <select name="account_id" form="sendForm">
-                    {% for a in accounts %}
-                        <option value="{{ a.id }}" {% if a == default_account %}selected{% endif %}>{{ a.email }} ({{ a.quota_remaining }}/{{ a.daily_limit }})</option>
-                    {% empty %}
-                        <option disabled>No accounts</option>
-                    {% endfor %}
-                </select>
-            </div>
-
-            <div class="card" style="margin-bottom:14px;">
-                <h2>3️⃣ Template</h2>
-                <select name="template_id" form="sendForm" id="tplSelect" required>
-                    <option value="">— Select template —</option>
-                    {% for t in templates %}
-                        <option value="{{ t.id }}" data-subject="{{ t.subject }}" data-body="{{ t.body_html|escape }}">{{ t.name }}</option>
-                    {% endfor %}
-                </select>
-                {% if not IS_EMAIL_MARKETER %}<a href="{% url 'email_template_new' %}" class="link" style="font-size:13px;display:inline-block;margin-top:6px;">+ Create new template</a>{% endif %}
-            </div>
-
-            <div class="card" style="margin-bottom:14px;">
-                <h2>4️⃣ Settings</h2>
-                <label style="font-weight:600;font-size:13px;">Throttle (sec between sends)</label>
-                <input type="number" name="throttle" form="sendForm" value="2" min="0" max="60">
-                <p style="font-size:12px;color:var(--text-muted);margin-top:6px;">2 seconds is safe for Gmail.</p>
-            </div>
-
-            <div class="card" style="background:linear-gradient(135deg,#6366f1,#4f46e5);color:white;border:none;">
-                <h2 style="color:white;">5️⃣ Send</h2>
-                <p style="font-size:13px;opacity:.9;margin-bottom:12px;">Click to start sending in background.</p>
-                <button type="submit" form="sendForm" class="btn" style="background:white;color:#4f46e5;width:100%;font-size:15px;padding:12px;">
-                    🚀 Send to <span id="sendCount">0</span> Leads
-                </button>
-            </div>
+        {% if page.paginator.num_pages > 1 %}
+        <nav class="cs-pager" aria-label="Pages">
+            <a href="?{% if qs %}{{ qs }}&{% endif %}page={% if page.has_previous %}{{ page.previous_page_number }}{% else %}1{% endif %}" class="{% if not page.has_previous %}off{% endif %}" aria-label="Previous page">‹</a>
+            <span>{{ page.number }} / {{ page.paginator.num_pages }}</span>
+            <a href="?{% if qs %}{{ qs }}&{% endif %}page={% if page.has_next %}{{ page.next_page_number }}{% else %}{{ page.number }}{% endif %}" class="{% if not page.has_next %}off{% endif %}" aria-label="Next page">›</a>
+        </nav>
+        {% endif %}
+        {% else %}
+        <div class="cs-empty">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+            <div style="font-weight:600;color:var(--text);">No leads with an email match these filters</div>
+            {% if has_filters %}<a href="{% url 'compose_bulk' %}" class="cs-link">Clear filters</a>{% endif %}
         </div>
-    </div>
-</form>
+        {% endif %}
+    </section>
 
-<div class="card" style="margin-top:18px;">
-    <h2>👁️ Preview</h2>
-    <div id="previewBox" style="background:#f8fafc;padding:16px;border-radius:8px;border:1px dashed var(--border);">
-        <p style="color:var(--text-muted);">Pick a template above to preview...</p>
-    </div>
+    <aside class="cs-side">
+        <section class="cs-card">
+            <h2 class="cs-title">
+                <span class="tile"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0Z"/></svg></span>
+                From Account
+            </h2>
+            <select class="cs-select" name="account_id" form="sendForm" aria-label="Send from">
+                {% for a in accounts %}
+                    <option value="{{ a.id }}" {% if a == default_account %}selected{% endif %}>{{ a.email }} ({{ a.quota_remaining }}/{{ a.daily_limit }} left)</option>
+                {% empty %}
+                    <option disabled selected>No accounts connected</option>
+                {% endfor %}
+            </select>
+        </section>
+
+        <section class="cs-card">
+            <h2 class="cs-title">
+                <span class="tile"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm7 1.5V9h5.5L13 3.5ZM8 13h8v1.6H8V13Zm0 3.6h8v1.6H8v-1.6Z"/></svg></span>
+                Template
+            </h2>
+            <select class="cs-select" name="template_id" form="sendForm" id="tplSelect" required aria-label="Template">
+                <option value="">— Select Template —</option>
+                {% for t in templates %}
+                    <option value="{{ t.id }}" data-subject="{{ t.subject }}" data-body="{{ t.body_html }}">{{ t.name }}</option>
+                {% endfor %}
+            </select>
+            {% if not IS_EMAIL_MARKETER %}<a href="{% url 'email_template_new' %}" class="cs-link">+ Create new template</a>{% endif %}
+        </section>
+
+        <section class="cs-card">
+            <h2 class="cs-title">
+                <span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></span>
+                Settings
+            </h2>
+            <label class="cs-label" for="throttle">Throttle (sec between sends)</label>
+            <input class="cs-input" id="throttle" type="number" name="throttle" form="sendForm" value="2" min="0" max="60">
+            <p class="cs-hint">2 seconds is safe for Gmail.</p>
+        </section>
+
+        <section class="cs-card cs-send">
+            <svg class="deco" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2.6 10.3 20.4 3.1c.8-.3 1.6.5 1.3 1.3l-7.2 17.8c-.3.8-1.5.8-1.8 0l-2.6-6.5a1 1 0 0 0-.5-.5l-6.5-2.6c-.8-.3-.8-1.5 0-1.8Z"/></svg>
+            <h2 class="cs-title">
+                <span class="tile"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.6 10.3 20.4 3.1c.8-.3 1.6.5 1.3 1.3l-7.2 17.8c-.3.8-1.5.8-1.8 0l-2.6-6.5a1 1 0 0 0-.5-.5l-6.5-2.6c-.8-.3-.8-1.5 0-1.8Z"/></svg></span>
+                Send
+            </h2>
+            <p>Emails go out in the background, one every few seconds.</p>
+            <button type="submit" form="sendForm" class="cs-go" id="sendBtn" disabled>
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.8l-12-7.5A1 1 0 0 0 7 4.5Z"/></svg>
+                <span>Send to <span id="sendCount">0</span> <span id="sendNoun">Leads</span></span>
+            </button>
+            <p class="cs-why" id="sendWhy">Select leads to send to.</p>
+        </section>
+    </aside>
 </div>
 
-<script>
-const allCb = document.getElementById('selectAll');
-const rcps = document.querySelectorAll('.rcp');
-const counter = document.getElementById('selCount');
-const sendCount = document.getElementById('sendCount');
-function updateCount() {
-    const n = document.querySelectorAll('.rcp:checked').length;
-    counter.textContent = n + ' selected';
-    sendCount.textContent = n;
-}
-allCb && allCb.addEventListener('change', () => {
-    rcps.forEach(c => c.checked = allCb.checked);
-    updateCount();
-});
-rcps.forEach(c => c.addEventListener('change', updateCount));
+<section class="cs-card cs-preview">
+    <h2 class="cs-title">
+        <span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></span>
+        Preview
+    </h2>
+    <div id="previewEmpty" class="cs-preview-empty">Pick a template to preview it here.</div>
+    <div id="previewFull" hidden>
+        <div class="cs-subject">Subject: <b id="previewSubject"></b> <span id="previewAs" style="margin-left:8px;"></span></div>
+        <iframe id="previewFrame" class="cs-frame" sandbox title="Email preview"></iframe>
+    </div>
+</section>
 
-const tplSel = document.getElementById('tplSelect');
-const preview = document.getElementById('previewBox');
-tplSel.addEventListener('change', () => {
-    const opt = tplSel.options[tplSel.selectedIndex];
-    if (!opt.value) { preview.innerHTML = '<p style="color:#64748b;">Pick a template above to preview...</p>'; return; }
-    const subj = opt.dataset.subject;
-    const body = opt.dataset.body;
-    preview.innerHTML = '<div style="font-size:13px;color:#64748b;margin-bottom:8px;"><strong>Subject:</strong> ' + subj + '</div><hr style="margin:8px 0;"><div>' + body + '</div>';
-});
+<script>
+(() => {
+    const allCb = document.getElementById('selectAll');
+    const rcps = Array.from(document.querySelectorAll('.rcp'));
+    const selCount = document.getElementById('selCount');
+    const sendBtn = document.getElementById('sendBtn');
+    const sendCount = document.getElementById('sendCount');
+    const sendNoun = document.getElementById('sendNoun');
+    const sendWhy = document.getElementById('sendWhy');
+    const tplSel = document.getElementById('tplSelect');
+    const hasAccount = {{ default_account|yesno:"true,false" }};
+
+    function sync() {
+        const n = rcps.filter(c => c.checked).length;
+        rcps.forEach(c => c.closest('tr').classList.toggle('on', c.checked));
+        if (selCount) selCount.textContent = n;
+        sendCount.textContent = n;
+        sendNoun.textContent = n === 1 ? 'Lead' : 'Leads';
+        if (allCb) {
+            allCb.checked = n > 0 && n === rcps.length;
+            allCb.indeterminate = n > 0 && n < rcps.length;
+        }
+        let why = '';
+        if (!hasAccount) why = 'No sending account connected.';
+        else if (!n) why = 'Select leads to send to.';
+        else if (!tplSel.value) why = 'Pick a template.';
+        sendWhy.textContent = why;
+        sendBtn.disabled = !!why;
+        renderPreview();
+    }
+
+    allCb && allCb.addEventListener('change', () => { rcps.forEach(c => c.checked = allCb.checked); sync(); });
+    rcps.forEach(c => c.addEventListener('change', sync));
+    // Clicking anywhere on a row toggles it.
+    document.querySelectorAll('.cs-table tbody tr').forEach(tr => tr.addEventListener('click', e => {
+        if (e.target.tagName === 'INPUT') return;
+        const cb = tr.querySelector('.rcp'); cb.checked = !cb.checked; sync();
+    }));
+
+    const empty = document.getElementById('previewEmpty');
+    const full = document.getElementById('previewFull');
+    const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    // Same placeholders the server fills in (email_views.send_single).
+    function fill(text, d, html) {
+        const vals = { name: d.name, category: d.category, address: d.address, phone: d.phone,
+                       website: d.website, rating: d.rating, city: (d.address || '').split(',').pop().trim() };
+        return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k) => k in vals ? (html ? esc(vals[k] || '') : (vals[k] || '')) : m);
+    }
+    let lastPreview = '';
+    function renderPreview() {
+        const opt = tplSel.options[tplSel.selectedIndex];
+        if (!opt.value) { empty.hidden = false; full.hidden = true; lastPreview = ''; return; }
+        const first = rcps.find(c => c.checked);
+        const d = first ? first.dataset : null;
+        const subject = d ? fill(opt.dataset.subject, d, false) : opt.dataset.subject;
+        const body = d ? fill(opt.dataset.body, d, true) : opt.dataset.body;
+        document.getElementById('previewSubject').textContent = subject;
+        document.getElementById('previewAs').textContent = d ? '· previewing as ' + d.name : '· select a lead to see it personalised';
+        const key = opt.value + '|' + (first ? first.value : '');
+        if (key !== lastPreview) {
+            // Sandboxed iframe: template HTML can't run scripts or restyle this page.
+            document.getElementById('previewFrame').srcdoc = body;
+            lastPreview = key;
+        }
+        empty.hidden = true; full.hidden = false;
+    }
+    tplSel.addEventListener('change', sync);
+
+    document.getElementById('sendForm').addEventListener('submit', e => {
+        const n = rcps.filter(c => c.checked).length;
+        const acc = document.querySelector('[name=account_id]');
+        const from = acc && acc.selectedOptions[0] ? acc.selectedOptions[0].text.split(' (')[0] : '';
+        if (!confirm(`Send "${tplSel.selectedOptions[0].text}" to ${n} lead${n === 1 ? '' : 's'}${from ? ' from ' + from : ''}?`)) {
+            e.preventDefault();
+        } else {
+            sendBtn.disabled = true;
+            sendWhy.textContent = 'Starting…';
+        }
+    });
+
+    sync();
+})();
 </script>
 {% endblock %}
