@@ -326,3 +326,15 @@ class AssistantTests(TestCase):
         tpl = EmailTemplate.objects.get(id=r['state']['template_id'])
         self.assertTrue(tpl.name.startswith('AI · Software & IT · Lucknow'))
         self.assertIsNotNone(r['card'])                                   # straight to the summary
+
+    @mock.patch('scraper.assistant._extract_ai', return_value={'intent': 'question', 'category': 'Software & IT'})
+    @mock.patch('scraper.assistant._answer', return_value='Try a short, specific subject.')
+    def test_question_mid_campaign_is_answered_not_treated_as_a_step(self, ans, _ai):
+        r = self.say(state={'active': True}, message='what subject line works for IT companies?')
+        self.assertEqual(r['messages'][0], 'Try a short, specific subject.')
+
+    @mock.patch('scraper.assistant._extract_ai', return_value={'intent': 'question', 'city': 'Lucknow'})
+    def test_bare_answer_mid_campaign_still_fills_the_step_without_ai_intent(self, _ai):
+        _ai.return_value = None
+        r = self.say(state={'active': True, 'category': 'g:Software & IT'}, message='Lucknow')
+        self.assertEqual(r['state'].get('city'), 'Lucknow')

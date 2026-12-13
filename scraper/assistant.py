@@ -484,7 +484,9 @@ def assistant(request):
         return _reply(['Hello! I am your Campaign Assistant.'] + HELP[:1], MENU, st)
 
     opts = _options()
-    found = _extract_ai(message, opts) or _extract_keywords(message, opts)
+    found = _extract_ai(message, opts)
+    from_ai = found is not None
+    found = found or _extract_keywords(message, opts)
     intent = found.get('intent')
     if intent == 'stats':
         return _stats()
@@ -492,7 +494,11 @@ def assistant(request):
         return _suggest()
     if intent == 'help':
         return _reply(HELP, MENU, st)
-    if intent == 'campaign' or (st.get('active') and any(found.get(k) for k in ('category', 'state', 'city', 'count', 'template'))):
+    # Mid-campaign, a bare "Lucknow" or "50" fills the next slot. But when the AI reads the
+    # message as a question ("what subject line for agencies?"), answer it instead.
+    continues = (st.get('active') and not (from_ai and intent == 'question')
+                 and any(found.get(k) for k in ('category', 'state', 'city', 'count', 'template')))
+    if intent == 'campaign' or continues:
         st = _merge(st, found, opts)
         st['active'] = True
         return _ask(st)
