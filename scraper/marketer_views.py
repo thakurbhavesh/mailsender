@@ -441,3 +441,8 @@ def history_live(request):
         out[l.id] = {'status': l.status, 'opened': l.opened_count, 'clicked': l.clicked_count,
                      'opened_at': (l.last_opened_at or l.opened_at).isoformat() if (l.last_opened_at or l.opened_at) else None}
     return JsonResponse({'rows': out, 'at': timezone.now().isoformat()})
+
+
+def analyze_page(request):
+    """Full-page Website Analyzer. The work is done by the assistant's analyse endpoint."""
+    return render(request, 'scraper/marketer/analyze.html', {'domain': request.GET.get('domain', '')[:200]})

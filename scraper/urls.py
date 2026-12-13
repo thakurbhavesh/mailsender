@@ -64,6 +64,7 @@ urlpatterns = [
     path('email/history/<int:log_id>/status/', marketer_views.log_status, name='email_log_status'),
     path('email/settings/', marketer_views.settings_page, name='email_settings'),
     path('email/help/', marketer_views.help_page, name='email_help'),
+    path('email/analyze/', marketer_views.analyze_page, name='email_analyze'),
     path('email/search/', marketer_views.search, name='email_search'),
     path('email/assistant/', assistant.assistant, name='email_assistant'),
     path('email/assistant/chats/', assistant.chats, name='assistant_chats'),

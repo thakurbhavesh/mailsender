@@ -7,7 +7,7 @@
     .ca-fab svg { width:27px; height:27px; }
     .ca-fab .dot { position:absolute; top:6px; right:6px; width:12px; height:12px; border-radius:50%; background:#22c55e; border:2px solid #fff; }
 
-    .ca-panel { position:fixed; right:22px; bottom:94px; z-index:901; width:400px; max-width:calc(100vw - 28px); height:640px; max-height:calc(100vh - 116px);
+    .ca-panel { position:fixed; right:22px; bottom:94px; z-index:901; width:420px; max-width:calc(100vw - 28px); height:640px; max-height:calc(100vh - 116px);
                 display:flex; flex-direction:column; border-radius:24px; overflow:hidden; background:#f6f5fd;
                 box-shadow:0 34px 80px -24px rgba(30,20,90,.55), 0 0 0 1px rgba(99,102,241,.12); transform-origin:bottom right; animation:caIn .2s ease-out; }
     :root[data-theme="dark"] .ca-panel { background:#0f1222; box-shadow:0 34px 80px -24px rgba(0,0,0,.8), 0 0 0 1px #1e293b; }
@@ -25,7 +25,9 @@
     .ca-title { display:flex; align-items:center; gap:8px; font-size:15.5px; font-weight:800; white-space:nowrap; }
     .ca-online { display:inline-flex; align-items:center; gap:5px; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:999px; background:rgba(34,197,94,.25); color:#dcfce7; }
     .ca-online::before { content:''; width:6px; height:6px; border-radius:50%; background:#22c55e; }
-    .ca-sub { font-size:11.5px; opacity:.9; margin-top:3px; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .ca-sub { display:flex; align-items:center; gap:7px; font-size:11.5px; margin-top:4px; line-height:1.35; white-space:nowrap; overflow:hidden; }
+    .ca-sub > span:last-child { opacity:.9; overflow:hidden; text-overflow:ellipsis; }
+    .ca-hbtns { display:flex; gap:6px; flex:none; align-self:flex-start; }
     .ca-hbtn { width:32px; height:32px; border-radius:10px; border:0; background:rgba(255,255,255,.16); color:#fff; cursor:pointer; display:grid; place-items:center; flex:none; }
     .ca-hbtn:hover { background:rgba(255,255,255,.28); }
     .ca-hbtn svg { width:17px; height:17px; }
@@ -45,14 +47,14 @@
     .ca-msg a { color:#5b3df5; font-weight:600; }
     .ca-time { font-size:10.5px; color:#94a3b8; padding:0 4px; }
 
-    .ca-cards { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-    .ca-card-btn { display:flex; align-items:center; gap:9px; padding:10px; border-radius:14px; border:1px solid #ece9fe; background:#fff; cursor:pointer;
+    .ca-cards { display:flex; flex-direction:column; gap:8px; }
+    .ca-card-btn { display:flex; align-items:center; gap:12px; padding:11px 12px; border-radius:14px; border:1px solid #ece9fe; background:#fff; cursor:pointer;
                    text-align:left; font:inherit; color:#1f2937; text-decoration:none; transition:transform .12s, box-shadow .15s, border-color .15s; min-width:0; }
     .ca-card-btn:hover { transform:translateY(-1px); border-color:#c4b5fd; box-shadow:0 10px 22px -14px rgba(91,61,245,.6); }
-    .ca-card-btn .ic { width:30px; height:30px; border-radius:10px; display:grid; place-items:center; flex:none; background:#ede9fe; font-size:17px; }
+    .ca-card-btn .ic { width:38px; height:38px; border-radius:10px; display:grid; place-items:center; flex:none; background:#ede9fe; font-size:17px; }
     .ca-card-btn > div { text-align:left; flex:1; }
-    .ca-card-btn b { display:block; font-size:12.5px; line-height:1.25; }
-    .ca-card-btn small { display:block; font-size:11px; color:#64748b; margin-top:2px; line-height:1.3; }
+    .ca-card-btn b { display:block; font-size:13.5px; line-height:1.25; }
+    .ca-card-btn small { display:block; font-size:12px; color:#64748b; margin-top:2px; line-height:1.3; }
     .ca-card-btn .go { margin-left:auto; width:22px; height:22px; border-radius:50%; display:grid; place-items:center; flex:none; background:#f1f0fb; color:#5b3df5; font-size:13px; font-weight:800; }
     .ca-card-btn.primary { background:linear-gradient(135deg,#6d5cff,#5b3df5); border-color:transparent; color:#fff; }
     .ca-card-btn.primary .ic { background:rgba(255,255,255,.2); }
@@ -100,11 +102,13 @@
     .ca-send { width:40px; height:40px; border-radius:50%; border:0; cursor:pointer; color:#fff; flex:none; display:grid; place-items:center;
                background:linear-gradient(135deg,#7c5cff,#5b3df5); box-shadow:0 6px 14px -6px rgba(91,61,245,.8); }
     .ca-send svg { width:18px; height:18px; }
-    .ca-quick { display:flex; gap:5px; margin-top:9px; flex-wrap:nowrap; }
-    .ca-quick > button, .ca-more > button { display:inline-flex; align-items:center; gap:5px; border:1px solid #e4e0fb; background:#fff; color:#3b3266;
+    .ca-quick { display:flex; gap:6px; margin-top:9px; align-items:center; }
+    .ca-qscroll { display:flex; gap:6px; overflow-x:auto; flex:1; min-width:0; scrollbar-width:none; mask-image:linear-gradient(90deg,#000 88%,transparent); }
+    .ca-qscroll::-webkit-scrollbar { display:none; }
+    .ca-qscroll > button, .ca-more > button { display:inline-flex; align-items:center; gap:5px; border:1px solid #e4e0fb; background:#fff; color:#3b3266;
                font:inherit; font-size:11px; font-weight:600; padding:5px 8px; border-radius:999px; cursor:pointer; white-space:nowrap; }
-    .ca-quick > button:hover, .ca-more > button:hover { border-color:#a78bfa; color:#5b3df5; }
-    :root[data-theme="dark"] .ca-quick > button, :root[data-theme="dark"] .ca-more > button { background:#171b2e; border-color:#272c46; color:#c4b5fd; }
+    .ca-qscroll > button:hover, .ca-more > button:hover { border-color:#a78bfa; color:#5b3df5; }
+    :root[data-theme="dark"] .ca-qscroll > button, :root[data-theme="dark"] .ca-more > button { background:#171b2e; border-color:#272c46; color:#c4b5fd; }
     .ca-more { position:relative; }
     .ca-more-menu { position:absolute; bottom:calc(100% + 6px); right:0; width:230px; padding:6px; border-radius:12px; background:#fff;
                     box-shadow:0 18px 40px -12px rgba(30,20,90,.35), 0 0 0 1px #ece9fe; z-index:5; }
@@ -176,15 +180,17 @@
     <div class="ca-head">
         <svg class="ca-bot" viewBox="0 0 72 64" aria-hidden="true"><use href="#caRobot" width="64" height="64"/><g class="wave"><rect x="60" y="16" width="7" height="13" rx="3.5" fill="#c4b5fd"/></g></svg>
         <div style="min-width:0;flex:1;">
-            <div class="ca-title">Campaign Assistant <span class="ca-online">Online</span></div>
-            <div class="ca-sub" title="AI-powered · Plan, test and send campaigns">AI-powered · Plan, test and send campaigns</div>
+            <div class="ca-title">Campaign Assistant</div>
+            <div class="ca-sub"><span class="ca-online">Online</span><span>AI-powered · plan, test &amp; send</span></div>
         </div>
+        <div class="ca-hbtns">
         <button type="button" class="ca-hbtn" id="caHistBtn" title="Chat history" aria-label="Chat history" aria-expanded="false">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.7 9.7 0 0 0-6.7 2.8L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></button>
         <button type="button" class="ca-hbtn" id="caNew" title="New chat" aria-label="New chat">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
         <button type="button" class="ca-hbtn" id="caClose" title="Close" aria-label="Close">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </div>
     </div>
 
     <div class="ca-body" id="caBody" aria-live="polite"></div>
@@ -199,18 +205,22 @@
             <button type="submit" class="ca-send" aria-label="Send"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.6 10.3 20.4 3.1c.8-.3 1.6.5 1.3 1.3l-7.2 17.8c-.3.8-1.5.8-1.8 0l-2.6-6.5a1 1 0 0 0-.5-.5l-6.5-2.6c-.8-.3-.8-1.5 0-1.8Z"/></svg></button>
         </div>
         <div class="ca-quick">
-            <button type="button" data-ask="What are the best practices for cold emails that get replies?">⭐ Best Practices</button>
-            <button type="button" data-act="suggest">👥 Audience Ideas</button>
-            <button type="button" data-act="start">✉️ Campaign</button>
+            <div class="ca-qscroll">
+            <button type="button" data-act="start">✉️ New campaign</button>
+            <button type="button" data-act="analyze">🔍 Analyze website</button>
+            <button type="button" data-act="suggest">👥 Audience ideas</button>
+            <button type="button" data-ask="What are the best practices for cold emails that get replies?">⭐ Best practices</button>
+            <button type="button" data-act="stats">📊 Report</button>
+            </div>
             <div class="ca-more">
                 <button type="button" id="caMoreBtn" aria-haspopup="menu" aria-expanded="false">More ▾</button>
                 <div class="ca-more-menu" id="caMoreMenu" role="menu" hidden>
-                    <button type="button" role="menuitem" data-act="analyze">🔍 Analyze a website</button>
-                    <button type="button" role="menuitem" data-act="stats">📊 Today’s report</button>
+
                     <button type="button" role="menuitem" data-ask="What is the best day and time to send cold emails in India?">🕙 Best time to send</button>
                     <button type="button" role="menuitem" data-ask="Give me 5 subject lines for IT companies">✍️ Subject line ideas</button>
                     <button type="button" role="menuitem" data-ask="How can I improve my open rate?">📈 Improve open rate</button>
                     <button type="button" role="menuitem" data-ask="What can you do?">❓ What can you do?</button>
+                    <a role="menuitem" href="{% url 'email_analyze' %}" style="display:block;padding:8px 10px;border-radius:8px;font-size:12.5px;color:inherit;text-decoration:none;">↗ Open the Website Analyzer page</a>
                 </div>
             </div>
         </div>
