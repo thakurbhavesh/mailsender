@@ -154,6 +154,31 @@
     .cs-allbar { display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; padding:9px 12px; margin-bottom:10px;
                  border-radius:10px; background:rgba(99,102,241,.08); font-size:13px; color:var(--text); }
     .cs-allbar[hidden] { display:none; }
+    .cs-steps { display:flex; align-items:center; gap:10px; margin-bottom:16px; padding:12px 16px; border-radius:14px; background:var(--card); border:1px solid var(--border); }
+    .cs-step { display:flex; align-items:center; gap:10px; text-decoration:none; min-width:0; }
+    .cs-step .n { width:30px; height:30px; border-radius:50%; display:grid; place-items:center; flex:none; font-weight:800; font-size:13px;
+                  background:var(--code-bg); color:var(--text-muted); border:1.5px solid var(--border); transition:all .2s; }
+    .cs-step b { display:block; font-size:13.5px; color:var(--text); }
+    .cs-step small { display:block; font-size:12px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:220px; }
+    .cs-step.done .n { background:#10b981; border-color:#10b981; color:#fff; }
+    .cs-step.done .n { font-size:0; }
+    .cs-step.done .n::after { content:'✓'; font-size:14px; }
+    .cs-step-line { flex:1; height:2px; background:var(--border); min-width:20px; }
+    @media (max-width:900px) { .cs-steps { flex-wrap:wrap; } .cs-step-line { display:none; } }
+    .cs-when { display:flex; gap:4px; padding:4px; border-radius:11px; background:var(--code-bg); border:1px solid var(--border); }
+    .cs-when label { flex:1; display:flex; align-items:center; justify-content:center; gap:6px; height:34px; border-radius:8px; font-size:13px; font-weight:600; color:var(--text-muted); cursor:pointer; }
+    .cs-when input { appearance:auto; width:14px; height:14px; margin:0; accent-color:var(--primary); }
+    .cs-when label:has(input:checked) { background:var(--card); color:var(--text); box-shadow:0 1px 3px rgba(15,23,42,.1); }
+    .cs-ist { font-size:10.5px; font-weight:800; padding:1px 6px; border-radius:6px; background:rgba(99,102,241,.12); color:var(--primary); margin-left:4px; }
+    .cs-quick { display:flex; gap:6px; margin-top:6px; flex-wrap:wrap; }
+    .cs-quick button { border:1px solid var(--border); background:var(--card); color:var(--text); font:inherit; font-size:12px; font-weight:600; padding:4px 9px; border-radius:999px; cursor:pointer; }
+    .cs-quick button:hover { border-color:var(--primary); color:var(--primary); }
+    .cs-st { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px; }
+    .cs-st::before { content:''; width:6px; height:6px; border-radius:50%; background:currentColor; }
+    .cs-st.sending { background:#dbeafe; color:#1d4ed8; } .cs-st.sched { background:#ede9fe; color:#6d28d9; }
+    .cs-st.paused { background:#fef3c7; color:#b45309; } .cs-st.done { background:#dcfce7; color:#15803d; } .cs-st.off { background:#f1f5f9; color:#64748b; }
+    .cs-prog { height:7px; border-radius:999px; background:var(--code-bg); overflow:hidden; margin-bottom:4px; }
+    .cs-prog i { display:block; height:100%; border-radius:999px; background:linear-gradient(90deg,#6366f1,#22c55e); }
     .cs-empty { text-align:center; padding:48px 16px; color:var(--text-muted); }
     .cs-empty svg { width:36px; height:36px; opacity:.5; margin-bottom:8px; }
 </style>
@@ -171,8 +196,16 @@
     <input type="hidden" name="filters" value="{{ filter_qs }}">
 </form>
 
+<nav class="cs-steps" aria-label="Campaign steps">
+    <a href="#stepAudience" class="cs-step" id="stAud"><span class="n">1</span><div><b>Audience</b><small id="stAudTxt">Pick who receives it</small></div></a>
+    <span class="cs-step-line"></span>
+    <a href="#stepMessage" class="cs-step" id="stMsg"><span class="n">2</span><div><b>Message</b><small id="stMsgTxt">Choose a template</small></div></a>
+    <span class="cs-step-line"></span>
+    <a href="#stepSend" class="cs-step" id="stSend"><span class="n">3</span><div><b>Delivery &amp; send</b><small id="stSendTxt">Now or scheduled</small></div></a>
+</nav>
+
 <div class="cs-grid">
-    <section class="cs-card">
+    <section class="cs-card" id="stepAudience">
         <h2 class="cs-title">
             <span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
             Pick Recipients
@@ -316,6 +349,16 @@
     </section>
 
     <aside class="cs-side">
+        <section class="cs-card" id="stepMessage">
+            <h2 class="cs-title">
+                <span class="tile"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h16v4H4zM4 10h10v4H4zM4 16h13v4H4z"/></svg></span>
+                Campaign
+            </h2>
+            <label class="cs-label" for="cName">Name</label>
+            <input class="cs-input" id="cName" name="campaign_name" form="sendForm" maxlength="160" placeholder="{{ audience_hint|default:'e.g. Software & IT · Lucknow · December' }}">
+            <p class="cs-hint">Shows up in the campaign list below, so you can compare results later.</p>
+        </section>
+
         <section class="cs-card">
             <h2 class="cs-title">
                 <span class="tile"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0Z"/></svg></span>
@@ -347,14 +390,29 @@
             </div>
         </section>
 
-        <section class="cs-card">
+        <section class="cs-card" id="stepSend">
             <h2 class="cs-title">
-                <span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></span>
-                Settings
+                <span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+                Delivery
             </h2>
-            <label class="cs-label" for="throttle">Throttle (sec between sends)</label>
-            <input class="cs-input" id="throttle" type="number" name="throttle" form="sendForm" value="2" min="0" max="60">
-            <p class="cs-hint">2 seconds is safe for Gmail.</p>
+            <div class="cs-when" role="radiogroup" aria-label="When to send">
+                <label><input type="radio" name="schedule" value="now" form="sendForm" checked> Send now</label>
+                <label><input type="radio" name="schedule" value="later" form="sendForm"> Schedule</label>
+            </div>
+            <div id="whenBox" hidden style="margin-top:10px;">
+                <label class="cs-label" for="whenAt">Date &amp; time <span class="cs-ist">IST</span></label>
+                <input class="cs-input" type="datetime-local" id="whenAt" name="scheduled_for" form="sendForm" min="{{ now_local }}" value="{{ tomorrow_10 }}">
+                <div class="cs-quick">
+                    <button type="button" data-at="{{ tomorrow_10 }}">Tomorrow 10:00 AM</button>
+                    <button type="button" data-at="{{ next_monday_10 }}">Monday 10:00 AM</button>
+                </div>
+                <p class="cs-hint">Starts within 10 minutes of this time. Tue–Thu, 10–11 AM usually gets the most opens.</p>
+            </div>
+            <label class="cs-label" for="throttle" style="margin-top:12px;">Gap between emails</label>
+            <select class="cs-select" id="throttle" name="throttle" form="sendForm">
+                <option value="2" selected>2 seconds (recommended)</option><option value="5">5 seconds</option><option value="10">10 seconds (gentlest)</option>
+            </select>
+            <p class="cs-hint">Over today’s Gmail limit? The campaign pauses and continues automatically the next day.</p>
         </section>
 
         <section class="cs-card" id="testCard">
@@ -385,7 +443,7 @@
             <p>Emails go out in the background, one every few seconds.</p>
             <button type="submit" form="sendForm" class="cs-go" id="sendBtn" disabled>
                 <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.8l-12-7.5A1 1 0 0 0 7 4.5Z"/></svg>
-                <span>Send to <span id="sendCount">0</span> <span id="sendNoun">Leads</span></span>
+                <span><span id="sendVerb">Send to</span> <span id="sendCount">0</span> <span id="sendNoun">Leads</span></span>
             </button>
             <p class="cs-why" id="sendWhy">Select leads to send to.</p>
         </section>
@@ -402,6 +460,41 @@
         <div class="cs-subject">Subject: <b id="previewSubject"></b> <span id="previewAs" style="margin-left:8px;"></span></div>
         <iframe id="previewFrame" class="cs-frame" sandbox title="Email preview"></iframe>
     </div>
+</section>
+
+<section class="cs-card" id="campaigns" style="margin-top:18px;">
+    <h2 class="cs-title">
+        <span class="tile"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="12" width="4" height="8" rx="1"/><rect x="10" y="7" width="4" height="13" rx="1"/><rect x="16" y="3" width="4" height="17" rx="1"/></svg></span>
+        Campaigns
+        <span class="cs-pill">{{ campaigns|length }} recent</span>
+    </h2>
+    {% if campaigns %}
+    <div class="cs-table" style="max-height:none;">
+        <table>
+            <thead><tr><th>Campaign</th><th style="width:130px;">Status</th><th style="width:190px;">Progress</th><th style="width:90px;">Opened</th><th style="width:90px;">Clicked</th><th style="width:150px;">When (IST)</th><th style="width:150px;"></th></tr></thead>
+            <tbody>
+            {% for c in campaigns %}
+                <tr data-camp="{{ c.id }}">
+                    <td><div class="cs-name" title="{{ c.name }}">{{ c.name }}</div><div class="cs-mail">{{ c.audience|default:"—" }} · {{ c.template.name|default:"template removed" }}</div></td>
+                    <td>{% if c.status == 'sending' %}<span class="cs-st sending">Sending</span>{% elif c.status == 'scheduled' %}<span class="cs-st sched">Scheduled</span>{% elif c.status == 'paused' %}<span class="cs-st paused" title="Continues automatically when the daily limit resets">Paused · limit</span>{% elif c.status == 'cancelled' %}<span class="cs-st off">Cancelled</span>{% else %}<span class="cs-st done">Sent</span>{% endif %}</td>
+                    <td><div class="cs-prog"><i style="width:{{ c.pct }}%"></i></div><div class="cs-mail">{{ c.done }} of {{ c.total }}{% if c.failed %} · {{ c.failed }} failed{% endif %}</div></td>
+                    <td><b>{{ c.open_rate }}%</b><div class="cs-mail">{{ c.opened }}</div></td>
+                    <td><b>{{ c.click_rate }}%</b><div class="cs-mail">{{ c.clicked }}</div></td>
+                    <td class="cs-mail">{% if c.status == 'scheduled' %}{{ c.scheduled_for|date:'d M, h:i A' }}{% else %}{{ c.started_at|default:c.created_at|date:'d M, h:i A' }}{% endif %}</td>
+                    <td style="text-align:right;white-space:nowrap;">
+                        <a class="cs-btn" style="height:30px;" href="{% url 'email_history' %}?campaign={{ c.id }}">Report</a>
+                        {% if c.status in 'scheduled sending paused' %}
+                        <form method="post" action="{% url 'campaign_cancel' c.id %}" style="display:inline;margin:0;" onsubmit="return confirm('Cancel “{{ c.name|escapejs }}”? Emails already sent stay sent.');">{% csrf_token %}<button class="cs-btn" style="height:30px;color:#e11d48;">Cancel</button></form>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="cs-hint" style="margin:0;">Your campaigns will appear here with live progress, open and click rates.</p>
+    {% endif %}
 </section>
 
 <script>
@@ -446,10 +539,25 @@
         if (!hasAccount) why = 'No sending account connected.';
         else if (!n) why = 'Select leads to send to.';
         else if (!tplSel.value) why = 'Pick a template.';
+        const later = document.querySelector('[name=schedule]:checked').value === 'later';
+        const at = document.getElementById('whenAt').value;
+        if (later && !at) why = why || 'Pick a date and time.';
         sendWhy.textContent = why;
         sendBtn.disabled = !!why;
+        document.getElementById('sendVerb').textContent = later ? 'Schedule for' : 'Send to';
+        // Steps bar
+        const step = (id, done, txt) => { const el = document.getElementById(id); el.classList.toggle('done', done); el.querySelector('small').textContent = txt; };
+        step('stAud', n > 0, n ? `${n} lead${n === 1 ? '' : 's'} selected` : 'Pick who receives it');
+        step('stMsg', !!tplSel.value, tplSel.value ? tplSel.selectedOptions[0].text : 'Choose a template');
+        const whenTxt = later ? (at ? 'Scheduled · ' + new Date(at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + ' IST' : 'Pick a time') : 'Send now';
+        step('stSend', n > 0 && !!tplSel.value && (!later || !!at), whenTxt);
         renderPreview();
     }
+    document.querySelectorAll('[name=schedule]').forEach(r => r.addEventListener('change', () => {
+        document.getElementById('whenBox').hidden = document.querySelector('[name=schedule]:checked').value !== 'later'; sync();
+    }));
+    document.getElementById('whenAt').addEventListener('input', sync);
+    document.querySelectorAll('.cs-quick [data-at]').forEach(b => b.onclick = () => { document.getElementById('whenAt').value = b.dataset.at; sync(); });
 
     allCb && allCb.addEventListener('change', () => { rcps.forEach(c => c.checked = allCb.checked); sync(); });
     rcps.forEach(c => c.addEventListener('change', sync));
@@ -542,13 +650,33 @@
         const n = currentCount();
         const acc = document.querySelector('[name=account_id]');
         const from = acc && acc.selectedOptions[0] ? acc.selectedOptions[0].text.split(' (')[0] : '';
-        if (!confirm(`Send "${tplSel.selectedOptions[0].text}" to ${n} lead${n === 1 ? '' : 's'}${from ? ' from ' + from : ''}?`)) {
+        const later = document.querySelector('[name=schedule]:checked').value === 'later';
+        const whenTxt = later ? ' on ' + new Date(document.getElementById('whenAt').value).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + ' IST' : ' now';
+        if (!confirm(`${later ? 'Schedule' : 'Send'} "${tplSel.selectedOptions[0].text}" to ${n} lead${n === 1 ? '' : 's'}${from ? ' from ' + from : ''}${whenTxt}?`)) {
             e.preventDefault();
         } else {
             sendBtn.disabled = true;
             sendWhy.textContent = 'Starting…';
         }
     });
+
+    /* Live campaign progress */
+    const campRows = [...document.querySelectorAll('tr[data-camp]')];
+    if (campRows.some(r => /Sending|Scheduled|Paused/.test(r.textContent))) {
+        setInterval(async () => {
+            if (document.hidden) return;
+            let d; try { d = await (await fetch("{% url 'campaigns_live' %}")).json(); } catch (_) { return; }
+            d.campaigns.forEach(c => {
+                const tr = document.querySelector(`tr[data-camp="${c.id}"]`); if (!tr) return;
+                const td = tr.children;
+                td[2].innerHTML = `<div class="cs-prog"><i style="width:${c.pct}%"></i></div><div class="cs-mail">${c.done} of ${c.total}${c.failed ? ' · ' + c.failed + ' failed' : ''}</div>`;
+                td[3].innerHTML = `<b>${c.open_rate}%</b><div class="cs-mail">${c.opened}</div>`;
+                td[4].innerHTML = `<b>${c.click_rate}%</b><div class="cs-mail">${c.clicked}</div>`;
+                const st = { sending: ['sending', 'Sending'], scheduled: ['sched', 'Scheduled'], paused: ['paused', 'Paused · limit'], cancelled: ['off', 'Cancelled'], sent: ['done', 'Sent'] }[c.status];
+                if (st) td[1].innerHTML = `<span class="cs-st ${st[0]}">${st[1]}</span>`;
+            });
+        }, 10000);
+    }
 
     /* City list follows the chosen state */
     const fState = document.getElementById('fState'), fCity = document.getElementById('fCity');

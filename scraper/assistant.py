@@ -286,7 +286,7 @@ def _summary(st, total, acc):
 
 
 # ─────────────────────────────── actions ───────────────────────────────
-def _do_send(st):
+def _do_send(st, user=None):
     from .email_views import queue_campaign
     acc = _account()
     tpl = EmailTemplate.objects.filter(id=st.get('template_id'), is_active=True).first()
@@ -295,20 +295,22 @@ def _do_send(st):
     ids = list(_leads(st).values_list('id', flat=True))
     if st['count'] != 'all':
         ids = ids[:int(st['count'])]
-    r = queue_campaign(acc, ids, tpl.id, throttle=2)
+    name = f'{_label_cat(st["category"])} · {_where(st)} · {timezone.localtime():%d %b}'
+    r = queue_campaign(acc, ids, tpl.id, throttle=2, name=name, user=user,
+                       audience=f'{_label_cat(st["category"])} · {_where(st)}')
     if not r['queued']:
-        return _reply([f'{acc.email} has reached today’s sending limit. Add another Gmail account in Integrations, or send tomorrow.'],
-                      MENU, {})
+        return _reply(['None of these leads has an email address any more.'], MENU, {})
     notes = []
     if r['dupes']:
         notes.append(f"{r['dupes']} duplicate address{'es' if r['dupes'] != 1 else ''} skipped")
-    if r['over']:
-        notes.append(f"{r['over']} held for tomorrow")
-    mins = max(1, round(r['queued'] * 2.5 / 60))
-    return _reply([f"Campaign started: **{r['queued']}** emails are going out, one every 2 seconds (about {mins} min)."
+    if r['later']:
+        notes.append(f"{r['later']} will continue automatically tomorrow after today’s Gmail limit")
+    mins = max(1, round(max(r['today'], 1) * 2.5 / 60))
+    return _reply([f"Campaign **{name}** started: **{r['queued']}** emails, one every 2 seconds"
+                   + (f" (about {mins} min for today’s batch)" if r['today'] else '') + '.'
                    + (f" {'; '.join(notes).capitalize()}." if notes else ''),
-                   'Opens and clicks appear live in Email History.'],
-                  [{'label': 'Open Email History', 'href': reverse('email_history'), 'primary': True},
+                   'Progress, opens and clicks update live under Campaigns on Leads & Send.'],
+                  [{'label': 'View campaign progress', 'href': reverse('compose_bulk') + '#campaigns', 'primary': True},
                    {'label': 'Start another campaign', 'action': 'reset'}], {}, done=True)
 
 
@@ -425,8 +427,8 @@ Live account data (trust only this, do not invent numbers): {json.dumps(ctx, ens
 
 The user asks: {json.dumps(message, ensure_ascii=False)}
 
-Answer as a sharp, professional email-marketing advisor. Reply in the same language the user wrote in
-(English, Hindi or Hinglish). At most 90 words. Use **bold** for key numbers. No headings.
+Answer as a sharp, professional email-marketing advisor. Always reply in clear, professional English,
+even when the question is written in Hindi or Hinglish. At most 90 words. Use **bold** for key numbers. No headings.
 If they want to send emails, tell them to press "Start a campaign". Never claim to have sent anything."""
     text, err, _ = _generate(prompt, kind='assistant')
     if err or not text:
@@ -460,7 +462,7 @@ def assistant(request):
     if action == 'suggest':
         return _suggest()
     if action == 'send':
-        return _do_send(st)
+        return _do_send(st, request.user)
     if action == 'test':
         return _do_test(request, st)
     if action == 'ai_write':

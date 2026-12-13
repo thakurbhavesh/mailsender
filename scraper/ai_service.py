@@ -423,7 +423,7 @@ PRODUCT_BRIEF = ('TheChatNest — a private, self-hostable team chat for Indian 
                  'on-premise or air-gapped. Plans from ₹149 per user per month; 14-day trial with no card.')
 
 
-def draft_template(goal='', tone='friendly and professional', product='', audience=''):
+def draft_template(goal='', tone='friendly and professional', product='', audience='', length='short', language='English'):
     """Write an email template with merge fields. Returns (subject, body_html, error, usage)."""
     prompt = f"""You write B2B cold emails for Indian small and mid-sized businesses.
 
@@ -431,9 +431,10 @@ What we sell: {product or PRODUCT_BRIEF}
 Who receives it: {audience or 'business owners and team leads'}
 Goal of this email: {goal or 'first email introducing the product and asking for a short call'}
 Tone: {tone}
+Language: {language}
 
 Rules:
-- Under 130 words. One clear call to action. No hype, no "Dear Sir/Madam", no spam words (free!!!, urgent, guaranteed).
+- {'Under 90 words' if length == 'short' else 'Under 160 words' if length == 'medium' else 'Under 130 words'}. One clear call to action. No hype, no "Dear Sir/Madam", no spam words (free!!!, urgent, guaranteed).
 - Personalise with these merge fields exactly as written: {{{{short_name}}}} (the company), {{{{category}}}}, {{{{city}}}}.
 - Do not invent statistics, prices or customer names beyond what is given above.
 - Body is simple HTML: <p> paragraphs, optional <ul><li>, <strong> for 1-2 key phrases. No <html>, <head> or <style>.
@@ -452,3 +453,96 @@ BODY:
         body = text.split('BODY:', 1)[1].strip()
     body = body.strip().removeprefix('```html').removeprefix('```').removesuffix('```').strip()
     return subject[:200], body, None, usage
+
+
+
+def _clean_html(text):
+    return (text or '').strip().removeprefix('```html').removeprefix('```').removesuffix('```').strip()
+
+
+def subject_ideas(subject='', body='', audience=''):
+    """Five subject lines for this email. Returns (list, error)."""
+    import json as _json, re as _re
+    plain = _re.sub(r'<[^>]+>', ' ', body or '')[:1500]
+    prompt = f"""Suggest 5 subject lines for this B2B cold email. Audience: {audience or 'Indian business owners'}.
+Current subject: {subject or '(none)'}
+Email text: {plain}
+
+Rules: professional English; 30-55 characters; no clickbait, no ALL CAPS, no emojis, no "free" or "urgent";
+you may use the merge field {{{{short_name}}}} for the company name in at most two of them.
+Reply with ONLY a JSON array of 5 strings."""
+    text, err, _ = _generate(prompt, kind='subject')
+    if err:
+        return [], err
+    m = _re.search(r'\[.*\]', text or '', _re.S)
+    try:
+        ideas = [str(x).strip()[:120] for x in _json.loads(m.group(0))] if m else []
+    except ValueError:
+        ideas = []
+    return [i for i in ideas if i][:5], (None if ideas else 'The AI reply could not be read. Try again.')
+
+
+REWRITES = {
+    'shorter': 'Make it about 40% shorter. Keep the call to action.',
+    'persuasive': 'Make it more persuasive: lead with the reader’s problem, make the benefit concrete, keep it honest.',
+    'formal': 'Make the tone more formal and polished, suitable for a senior decision-maker.',
+    'friendly': 'Make the tone warmer and more conversational, like a helpful person, not a company.',
+    'grammar': 'Fix grammar, spelling and awkward phrasing only. Do not change the meaning or length.',
+    'clearer_cta': 'Make the call to action clearer and easier to say yes to (one simple next step).',
+}
+
+
+def rewrite_body(body, mode):
+    """Rewrite an email body. Returns (html, error)."""
+    instruction = REWRITES.get(mode)
+    if not instruction or not (body or '').strip():
+        return '', 'Nothing to rewrite.'
+    prompt = f"""Rewrite this HTML email body. {instruction}
+
+Rules:
+- Professional English.
+- Keep every merge field exactly as written (anything like {{{{short_name}}}}, {{{{city}}}}, {{{{category}}}}).
+- Keep every link (href) exactly as it is.
+- Keep simple HTML: <p>, <ul>/<li>, <strong>, <a>, and any table layout already present.
+- Reply with ONLY the new HTML, nothing else.
+
+HTML:
+{body[:8000]}"""
+    text, err, _ = _generate(prompt, kind='improve')
+    if err:
+        return '', err
+    return _clean_html(text), None
+
+
+SPAM_WORDS = ['free', 'guarantee', 'guaranteed', 'urgent', 'act now', 'limited time', 'winner', 'cash', 'risk-free',
+              'click here', 'buy now', '100%', 'cheap', 'offer expires', 'no obligation', 'earn money', '!!!']
+
+
+def review_email(subject, body):
+    """Spam and quality check. Deterministic checks always run; AI adds advice when available.
+    Returns {'score': 0-100, 'checks': [(ok, text)], 'tips': [str]}."""
+    import re as _re
+    plain = _re.sub(r'\s+', ' ', _re.sub(r'<[^>]+>', ' ', body or '')).strip()
+    words = len(plain.split())
+    low = (subject + ' ' + plain).lower()
+    found = [w for w in SPAM_WORDS if w in low]
+    links = len(_re.findall(r'href=["\']https?://', body or '', _re.I))
+    checks = [
+        (8 <= len(subject) <= 60, f'Subject length {len(subject)} characters' + ('' if 8 <= len(subject) <= 60 else ' — aim for 30–55')),
+        (not subject.isupper() and '!!' not in subject, 'No shouting in the subject'),
+        (40 <= words <= 200, f'{words} words in the body' + ('' if 40 <= words <= 200 else ' — 60–150 reads best')),
+        (not found, 'No spam trigger words' if not found else f'Spam trigger words: {", ".join(found)}'),
+        (1 <= links <= 3, f'{links} link(s)' + ('' if 1 <= links <= 3 else ' — use 1 to 3')),
+        ('{{short_name}}' in body + subject or '{{name}}' in body + subject, 'Personalised with the company name'),
+        (bool(_re.search(r'\?|reply|book|call|demo|trial|look', plain, _re.I)), 'Has a clear next step'),
+    ]
+    score = round(100 * sum(1 for ok, _ in checks if ok) / len(checks))
+    tips = []
+    prompt = f"""You are an email deliverability and copywriting reviewer. In professional English, give the 3 most
+useful, specific improvements for this B2B cold email (one short sentence each). Reply as plain lines starting with "- ".
+Subject: {subject}
+Body: {plain[:2500]}"""
+    text, err, _ = _generate(prompt, kind='review')
+    if not err and text:
+        tips = [l.strip('-• ').strip() for l in text.splitlines() if l.strip().startswith(('-', '•'))][:3]
+    return {'score': score, 'checks': checks, 'tips': tips}

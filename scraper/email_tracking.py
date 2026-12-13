@@ -53,7 +53,7 @@ def click_redirect(request, token):
         clicks = log.clicks or []
         clicks.append({
             'url': target[:500],
-            'at': timezone.now().isoformat(),
+            'at': timezone.localtime().isoformat(),
         })
         log.clicks = clicks[-50:]  # keep last 50
         log.clicked_count = (log.clicked_count or 0) + 1

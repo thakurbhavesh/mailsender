@@ -252,7 +252,7 @@ class EmailAccount(models.Model):
 
     def reset_quota_if_needed(self):
         from django.utils import timezone
-        today = timezone.now().date()
+        today = timezone.localdate()          # the day turns at midnight IST, not UTC
         if self.last_reset != today:
             self.sent_today = 0
             self.last_reset = today
@@ -357,6 +357,37 @@ class AIGenerationLog(models.Model):
         ordering = ['-created_at']
 
 
+class Campaign(models.Model):
+    """One bulk send: who, what, from where, and when. EmailLogs point back to it."""
+    STATUS_CHOICES = [
+        ('scheduled', 'Scheduled'), ('sending', 'Sending'), ('paused', 'Paused — daily limit'),
+        ('sent', 'Sent'), ('cancelled', 'Cancelled'),
+    ]
+    name = models.CharField(max_length=160)
+    audience = models.CharField(max_length=300, blank=True, default='', help_text='Human summary of the filters used')
+    template = models.ForeignKey('EmailTemplate', on_delete=models.SET_NULL, null=True, blank=True)
+    account = models.ForeignKey('EmailAccount', on_delete=models.SET_NULL, null=True, blank=True)
+    place_ids = models.JSONField(default=list)
+    throttle = models.PositiveSmallIntegerField(default=2)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default='scheduled', db_index=True)
+    scheduled_for = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    last_activity = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def total(self):
+        return len(self.place_ids or [])
+
+
 class EmailLog(models.Model):
     STATUS_CHOICES = [
         ('queued', 'Queued'),
@@ -372,6 +403,7 @@ class EmailLog(models.Model):
     body_html = models.TextField()
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='queued')
     error_message = models.TextField(blank=True, default='')
+    campaign = models.ForeignKey(Campaign, on_delete=models.SET_NULL, null=True, blank=True, related_name='logs')
     is_test = models.BooleanField(default=False, db_index=True,
                                   help_text='A test send to the marketer’s own inbox; left out of campaign stats')
     sent_at = models.DateTimeField(null=True, blank=True)

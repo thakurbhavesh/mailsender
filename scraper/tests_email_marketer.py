@@ -235,18 +235,51 @@ class LeadFilterTests(TestCase):
         EmailLog.objects.create(place=self.dup, to_email='a@x.test', subject='s', body_html='b', status='sent', sent_at=timezone.now())
         self.assertNotIn('Lucknow Soft', self.names(''))            # same address mailed via the duplicate row
 
-    @mock.patch('scraper.email_views.send_bulk_async')
-    def test_send_all_matching_dedupes_and_respects_daily_limit(self, bulk):
-        self.client.post('/email/send/bulk/', {'template_id': self.tpl.id, 'account_id': self.acc.id,
+    @mock.patch('scraper.email_service.start_campaign')
+    def test_send_all_matching_creates_a_deduped_campaign(self, start):
+        from .models import Campaign
+        self.client.post('/email/send/bulk/', {'template_id': self.tpl.id, 'account_id': self.acc.id, 'campaign_name': 'UP push',
                                                'all_matching': '1', 'filters': 'state=Uttar+Pradesh&dupes=1'})
-        ids = bulk.call_args[0][1]
-        self.assertEqual(len(ids), 2)                                  # 3 UP rows, 2 addresses, limit 2
-        emails = set(Place.objects.filter(id__in=ids).values_list('email', flat=True))
-        self.assertEqual(emails, {'a@x.test', 'b@x.test'})
-        bulk.reset_mock()
-        self.client.post('/email/send/bulk/', {'template_id': self.tpl.id, 'account_id': self.acc.id,
-                                               'all_matching': '1', 'filters': ''})
-        self.assertEqual(len(bulk.call_args[0][1]), 2)                 # 3 matching, capped at today's limit
+        c = Campaign.objects.get(name='UP push')
+        self.assertEqual(set(Place.objects.filter(id__in=c.place_ids).values_list('email', flat=True)), {'a@x.test', 'b@x.test'})
+        self.assertIn('Uttar Pradesh', c.audience)
+        start.assert_called_once()
+
+    @mock.patch('scraper.email_service.start_campaign')
+    def test_schedule_for_later(self, start):
+        from .models import Campaign
+        self.client.post('/email/send/bulk/', {'template_id': self.tpl.id, 'account_id': self.acc.id, 'schedule': 'later',
+                                               'scheduled_for': (timezone.localtime() + timezone.timedelta(days=1)).strftime('%Y-%m-%dT%H:%M'),
+                                               'place_ids': [self.pune.id]})
+        c = Campaign.objects.get()
+        self.assertEqual(c.status, 'scheduled')
+        start.assert_not_called()
+
+    @mock.patch('scraper.email_service.time.sleep')
+    @mock.patch('scraper.email_service._send_via_smtp', return_value=(True, '', False))
+    def test_campaign_pauses_at_daily_limit_and_resumes_next_day(self, smtp, _sleep):
+        from .models import Campaign
+        from .email_service import run_campaign, process_campaigns
+        ids = [self.luck.id, self.varanasi.id, self.pune.id]
+        c = Campaign.objects.create(name='c', template=self.tpl, account=self.acc, place_ids=ids, throttle=1, status='sending')
+        run_campaign(c.id)                                              # daily_limit=2
+        c.refresh_from_db()
+        self.assertEqual((c.status, EmailLog.objects.filter(campaign=c).count()), ('paused', 2))
+        self.acc.refresh_from_db()
+        self.acc.last_reset = timezone.localdate() - timezone.timedelta(days=1)     # a new day in IST
+        self.acc.save()
+        process_campaigns()
+        c.refresh_from_db()
+        self.assertEqual((c.status, EmailLog.objects.filter(campaign=c).count()), ('sent', 3))
+        self.assertEqual(smtp.call_count, 3)                            # nobody mailed twice
+
+    def test_cancel(self):
+        from .models import Campaign
+        c = Campaign.objects.create(name='c', template=self.tpl, account=self.acc, place_ids=[self.pune.id], status='scheduled',
+                                    scheduled_for=timezone.now() + timezone.timedelta(days=1))
+        self.client.post(f'/email/campaigns/{c.id}/cancel/')
+        c.refresh_from_db()
+        self.assertEqual(c.status, 'cancelled')
 
 
 @override_settings(ALLOWED_HOSTS=['testserver'])
@@ -285,9 +318,10 @@ class AssistantTests(TestCase):
         r = self.say(state=r['state'], set={'template_id': self.tpl.id})
         self.assertIsNotNone(r['card'])
         self.assertEqual(EmailLog.objects.count(), 0)                    # nothing sent without the button
-        with mock.patch('scraper.email_views.send_bulk_async') as bulk:
+        from .models import Campaign
+        with mock.patch('scraper.email_service.start_campaign'):
             r = self.say(state=r['state'], action='send')
-        ids = bulk.call_args[0][1]
+        ids = Campaign.objects.get().place_ids
         self.assertEqual(list(Place.objects.filter(id__in=ids).values_list('name', flat=True).order_by('name')),
                          ['Lucknow Soft 0', 'Lucknow Soft 1'])                 # best score first, only 2
         self.assertTrue(r['done'])
@@ -300,9 +334,9 @@ class AssistantTests(TestCase):
         self.assertIn('template', r['messages'][0])                      # only the missing question is asked
 
     def test_tampered_state_cannot_send_without_template(self):
-        with mock.patch('scraper.email_views.send_bulk_async') as bulk:
-            self.say(state={'category': 'g:Software & IT', 'state': '*', 'city': '*', 'count': 'all', 'template_id': 99999}, action='send')
-        bulk.assert_not_called()
+        from .models import Campaign
+        self.say(state={'category': 'g:Software & IT', 'state': '*', 'city': '*', 'count': 'all', 'template_id': 99999}, action='send')
+        self.assertFalse(Campaign.objects.exists())
 
     def test_stats(self):
         r = self.say(action='stats')
@@ -338,3 +372,35 @@ class AssistantTests(TestCase):
         _ai.return_value = None
         r = self.say(state={'active': True, 'category': 'g:Software & IT'}, message='Lucknow')
         self.assertEqual(r['state'].get('city'), 'Lucknow')
+
+
+@override_settings(ALLOWED_HOSTS=['testserver'])
+class StudioAndTimeTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user('mkt5', password='x')
+        CallerProfile.objects.create(user=self.user, role='email_marketer')
+        self.client.force_login(self.user)
+
+    def test_review_runs_without_ai(self):
+        with mock.patch('scraper.ai_service._generate', return_value=(None, 'down', None)):
+            r = self.client.post('/email/ai/review/', {'subject': 'FREE!!! ACT NOW', 'body': '<p>Click here</p>'}).json()
+        self.assertLess(r['score'], 60)
+        self.assertTrue(any('Spam trigger' in c['text'] for c in r['checks']))
+
+    @mock.patch('scraper.ai_service._generate', return_value=('["Quick idea for {{short_name}}", "A calmer team chat", "x", "y", "z"]', None, {}))
+    def test_subject_ideas(self, _g):
+        r = self.client.post('/email/ai/subjects/', {'subject': '', 'body': '<p>hi</p>'}).json()
+        self.assertEqual(len(r['ideas']), 5)
+
+    @mock.patch('scraper.ai_service._generate', return_value=('```html\n<p>Shorter {{short_name}}</p>\n```', None, {}))
+    def test_rewrite_strips_fences_and_keeps_fields(self, _g):
+        r = self.client.post('/email/ai/rewrite/', {'body': '<p>Long text {{short_name}}</p>', 'mode': 'shorter'}).json()
+        self.assertEqual(r['body'], '<p>Shorter {{short_name}}</p>')
+
+    def test_quota_day_is_ist(self):
+        from .models import EmailAccount
+        a = EmailAccount.objects.create(name='S', email='q@example.com', app_password='x' * 16, sent_today=5)
+        a.last_reset = timezone.localdate()
+        a.save()
+        a.reset_quota_if_needed()
+        self.assertEqual(a.sent_today, 5)                               # same IST day: no reset

@@ -302,10 +302,36 @@ def ai_draft(request):
     subject, body, err, usage = draft_template(
         goal=request.POST.get('goal', '').strip()[:400],
         tone=request.POST.get('tone', 'friendly and professional')[:60],
-        product=request.POST.get('product', '').strip()[:600])
+        product=request.POST.get('product', '').strip()[:600],
+        audience=request.POST.get('audience', '').strip()[:120],
+        length=request.POST.get('length', 'short')[:10],
+        language=request.POST.get('language', 'English')[:20])
     if err:
         return JsonResponse({'ok': False, 'error': err})
     return JsonResponse({'ok': True, 'subject': subject, 'body': body, 'usage': usage})
+
+
+@require_POST
+def ai_subjects(request):
+    from .ai_service import subject_ideas
+    ideas, err = subject_ideas(request.POST.get('subject', '')[:200], request.POST.get('body', '')[:20000],
+                               request.POST.get('audience', '')[:120])
+    return JsonResponse({'ok': not err, 'ideas': ideas, 'error': err})
+
+
+@require_POST
+def ai_rewrite(request):
+    from .ai_service import rewrite_body
+    html, err = rewrite_body(request.POST.get('body', '')[:20000], request.POST.get('mode', ''))
+    return JsonResponse({'ok': not err, 'body': html, 'error': err})
+
+
+@require_POST
+def ai_review(request):
+    from .ai_service import review_email
+    r = review_email(request.POST.get('subject', '')[:200], request.POST.get('body', '')[:20000])
+    return JsonResponse({'ok': True, 'score': r['score'], 'checks': [{'ok': ok, 'text': t} for ok, t in r['checks']],
+                         'tips': r['tips']})
 
 
 # ════════════════════════════════════════════════════════════════
@@ -337,14 +363,26 @@ def send_test(request):
                          'from': account.email, 'detail_url': reverse('email_log_detail', args=[log.id])})
 
 
+def _ist(iso):
+    """Click times were stored in UTC before; show every one in IST."""
+    from datetime import datetime
+    try:
+        dt = datetime.fromisoformat(iso or '')
+    except ValueError:
+        return ''
+    if timezone.is_naive(dt):
+        dt = timezone.make_aware(dt, timezone.utc)
+    return timezone.localtime(dt).strftime('%d %b, %H:%M:%S IST')
+
+
 def log_status(request, log_id):
     log = get_object_or_404(EmailLog, id=log_id)
-    fmt = lambda d: timezone.localtime(d).strftime('%d %b, %H:%M:%S') if d else None
+    fmt = lambda d: timezone.localtime(d).strftime('%d %b, %H:%M:%S IST') if d else None
     return JsonResponse({
         'status': log.status, 'error': log.error_message,
         'sent_at': fmt(log.sent_at),
         'opened': log.opened_count, 'opened_at': fmt(log.opened_at), 'last_opened_at': fmt(log.last_opened_at),
-        'clicked': log.clicked_count, 'clicks': [{'url': c.get('url', '')[:120], 'at': c.get('at', '')[:19].replace('T', ' ')}
+        'clicked': log.clicked_count, 'clicks': [{'url': c.get('url', '')[:120], 'at': _ist(c.get('at'))}
                                                  for c in (log.clicks or [])[-5:]],
         'bounced': log.bounced,
     })

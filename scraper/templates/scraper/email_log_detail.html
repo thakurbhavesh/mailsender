@@ -75,10 +75,10 @@
             <ol class="ld-steps">
                 <li><span class="dot {% if log.status == 'sent' %}done{% elif log.status == 'failed' %}bad{% else %}wait{% endif %}">{% if log.status == 'failed' %}✕{% else %}✓{% endif %}</span>
                     <div><b>{% if log.status == 'sent' %}Sent{% elif log.status == 'failed' %}Not delivered{% else %}Waiting to send{% endif %}</b>
-                    <span class="ui-muted">{{ log.sent_at|default:log.created_at|date:'d M Y, H:i' }}</span></div></li>
+                    <span class="ui-muted">{{ log.sent_at|default:log.created_at|date:'d M Y, H:i' }} IST</span></div></li>
                 <li><span class="dot {% if log.opened_count %}done{% else %}wait{% endif %}">👁</span>
                     <div><b>{% if log.opened_count %}Opened {{ log.opened_count }} time{{ log.opened_count|pluralize }}{% else %}Not opened yet{% endif %}</b>
-                    {% if log.opened_at %}<span class="ui-muted">First {{ log.opened_at|date:'d M, H:i' }}{% if log.last_opened_at and log.last_opened_at != log.opened_at %} · last {{ log.last_opened_at|date:'d M, H:i' }}{% endif %}</span>{% endif %}</div></li>
+                    {% if log.opened_at %}<span class="ui-muted">First {{ log.opened_at|date:'d M, H:i' }} IST{% if log.last_opened_at and log.last_opened_at != log.opened_at %} · last {{ log.last_opened_at|date:'d M, H:i' }}{% endif %}</span>{% endif %}</div></li>
                 <li><span class="dot {% if log.clicked_count %}done{% else %}wait{% endif %}">🔗</span>
                     <div><b>{% if log.clicked_count %}Clicked {{ log.clicked_count }} time{{ log.clicked_count|pluralize }}{% else %}No link clicked{% endif %}</b>
                     {% for c in log.clicks|slice:"-3:" %}<div class="ld-click">{{ c.url|truncatechars:60 }}</div>{% endfor %}</div></li>
@@ -93,8 +93,8 @@
                 {% if log.to_name %}<dt>Name</dt><dd>{{ log.to_name }}</dd>{% endif %}
                 <dt>From</dt><dd>{{ log.account.email|default:"—" }}</dd>
                 <dt>Template</dt><dd>{{ log.template.name|default:"—" }}</dd>
-                <dt>Created</dt><dd>{{ log.created_at|date:'d M Y, H:i' }}</dd>
-                {% if log.sent_at %}<dt>Sent</dt><dd>{{ log.sent_at|date:'d M Y, H:i' }}</dd>{% endif %}
+                <dt>Created</dt><dd>{{ log.created_at|date:'d M Y, H:i' }} IST</dd>
+                {% if log.sent_at %}<dt>Sent</dt><dd>{{ log.sent_at|date:'d M Y, H:i' }} IST</dd>{% endif %}
             </dl>
         </section>
         <a href="{% url 'email_history' %}" class="ui-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>Back to History</a>

@@ -79,7 +79,7 @@ def _unsub_url(log):
     return f"{_get_base_url()}/u/{log.ensure_token()}/"
 
 
-def deliver(account, place, subject, body, template=None, enrollment=None):
+def deliver(account, place, subject, body, template=None, enrollment=None, campaign=None):
     """Send one message to a lead and record it.
 
     Both the template path and the hand-edited path go through here, so
@@ -95,7 +95,7 @@ def deliver(account, place, subject, body, template=None, enrollment=None):
             place=place, template=template, account=account,
             to_email=place.email, to_name=place.name,
             subject='', body_html='', status='failed',
-            error_message='Daily quota exhausted',
+            error_message='Daily quota exhausted', campaign=campaign,
         )
 
     # Never mail an address that unsubscribed, bounced or complained.
@@ -104,14 +104,14 @@ def deliver(account, place, subject, body, template=None, enrollment=None):
             place=place, template=template, account=account,
             to_email=place.email, to_name=place.name,
             subject='', body_html='', status='failed',
-            error_message='Suppressed: unsubscribed or bounced',
+            error_message='Suppressed: unsubscribed or bounced', campaign=campaign,
         )
 
     log = EmailLog.objects.create(
         place=place, template=template, account=account,
         to_email=place.email, to_name=place.name,
         subject=subject, body_html=body, status='queued',
-        sequence_enrollment=enrollment,
+        sequence_enrollment=enrollment, campaign=campaign,
     )
 
     from .email_tracking import inject_tracking
@@ -186,13 +186,82 @@ def send_test_copy(account, template, to_email, place=None, subject=None, body=N
     return log
 
 
-def send_one(account, place, template, enrollment=None):
+def send_one(account, place, template, enrollment=None, campaign=None):
     """Send a template to a lead."""
     if not place.email:
         return None
     subject, body = template.render(place)
     return deliver(account, place, subject, body,
-                   template=template, enrollment=enrollment)
+                   template=template, enrollment=enrollment, campaign=campaign)
+
+
+def run_campaign(campaign_id):
+    """Send (or resume) a campaign. Safe to call again: leads that already have a log are skipped.
+
+    Stops on cancel, pauses at the account's daily limit (the timer resumes it
+    the next day), and marks the campaign sent when every lead has been tried.
+    """
+    from django.db import close_old_connections
+    from .models import Campaign
+    c = Campaign.objects.select_related('account', 'template').get(id=campaign_id)
+    if c.status not in ('scheduled', 'sending', 'paused') or not c.account or not c.template:
+        return
+    done = set(EmailLog.objects.filter(campaign=c).values_list('place_id', flat=True))
+    todo = [pid for pid in c.place_ids if pid not in done]
+    Campaign.objects.filter(id=c.id).update(status='sending', started_at=c.started_at or timezone.now(),
+                                            last_activity=timezone.now())
+    account, template = c.account, c.template
+    for i, pid in enumerate(todo):
+        if i % 5 == 0 and Campaign.objects.filter(id=c.id, status='cancelled').exists():
+            return
+        account.refresh_from_db(fields=['sent_today', 'last_reset'])
+        account.reset_quota_if_needed()
+        if account.quota_remaining <= 0:
+            Campaign.objects.filter(id=c.id).update(status='paused', last_activity=timezone.now())
+            return
+        place = Place.objects.filter(id=pid).first()
+        if place and place.email:
+            try:
+                send_one(account, place, template, campaign=c)
+            except Exception:
+                pass
+        Campaign.objects.filter(id=c.id).update(last_activity=timezone.now())
+        time.sleep(c.throttle)
+    Campaign.objects.filter(id=c.id).exclude(status='cancelled').update(status='sent', finished_at=timezone.now())
+    close_old_connections()
+
+
+def process_campaigns():
+    """Called by the timer (send_due_steps): start what is due, resume what stopped.
+
+    - scheduled campaigns whose time has come
+    - paused campaigns whose account has quota again (a new day in IST)
+    - 'sending' campaigns with no activity for 10 minutes (the web worker restarted)
+    Returns the number of campaigns run.
+    """
+    from datetime import timedelta
+    from .models import Campaign
+    now = timezone.now()
+    due = list(Campaign.objects.filter(status='scheduled', scheduled_for__lte=now))
+    for c in Campaign.objects.filter(status='paused').select_related('account'):
+        if c.account:
+            c.account.reset_quota_if_needed()
+            if c.account.quota_remaining > 0:
+                due.append(c)
+    due += list(Campaign.objects.filter(status='sending', last_activity__lt=now - timedelta(minutes=10)))
+    for c in due:
+        run_campaign(c.id)
+    return len(due)
+
+
+def start_campaign(campaign):
+    """Run a campaign in a background thread now."""
+    def _run():
+        try:
+            run_campaign(campaign.id)
+        except Exception:
+            pass
+    threading.Thread(target=_run, daemon=True).start()
 
 
 def send_test_email(account, recipient_email):

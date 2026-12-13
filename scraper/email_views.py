@@ -3,6 +3,8 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.http import JsonResponse, HttpResponse
 from django.contrib import messages
 from django.views.decorators.http import require_POST
+from django.http import QueryDict
+from django.utils import timezone
 from django.urls import reverse
 from django.core.paginator import Paginator
 from django.db.models import Count, Q, Max
@@ -202,7 +204,10 @@ def template_form(request, template_id=None):
         tpl.save()
         messages.success(request, f'Template "{tpl.name}" saved.')
         return redirect('email_templates')
-    return render(request, 'scraper/email_template_form.html', {'tpl': tpl})
+    groups, _ = category_options(Place.objects.exclude(email=''))
+    return render(request, 'scraper/email_template_form.html', {
+        'tpl': tpl, 'ai_groups': groups, 'ai_open': request.GET.get('ai') == '1' or not tpl,
+    })
 
 
 @require_POST
@@ -282,12 +287,16 @@ def send_single(request):
     return redirect('email_history')
 
 
-def queue_campaign(account, place_ids, template_id, throttle=2):
-    """Start a background send: one email per address, never past the account's daily limit.
+def queue_campaign(account, place_ids, template_id, throttle=2, name='', scheduled_for=None, user=None, audience=''):
+    """Create a campaign (one email per address) and start it now, or leave it for the timer if scheduled.
 
-    Shared by the Send button and the chat assistant. Returns
-    {'ids': queued place ids, 'queued': n, 'dupes': skipped duplicate addresses, 'over': left for tomorrow}.
+    Shared by the Send button and the chat assistant. Nothing is dropped at the
+    daily limit: the campaign pauses and the timer continues it the next day.
+    Returns {'campaign', 'ids', 'queued', 'dupes', 'today', 'later'}.
     """
+    from django.utils import timezone as tz
+    from .email_service import start_campaign
+    from .models import Campaign
     order = {int(pid): i for i, pid in enumerate(place_ids)}
     rows = sorted(Place.objects.filter(id__in=place_ids).exclude(email='').values_list('id', 'email'),
                   key=lambda r: order.get(r[0], 0))
@@ -299,12 +308,18 @@ def queue_campaign(account, place_ids, template_id, throttle=2):
             ids.append(pid)
     dupes = len(place_ids) - len(ids)
     account.reset_quota_if_needed()
-    allowed = max(0, account.quota_remaining)
-    over = max(0, len(ids) - allowed)
-    ids = ids[:allowed]
-    if ids:
-        send_bulk_async(account.id, ids, template_id, throttle_seconds=throttle)
-    return {'ids': ids, 'queued': len(ids), 'dupes': dupes, 'over': over}
+    later_start = scheduled_for and scheduled_for > tz.now()
+    today = 0 if later_start else min(len(ids), max(0, account.quota_remaining))
+    if not ids:
+        return {'campaign': None, 'ids': [], 'queued': 0, 'dupes': dupes, 'today': 0, 'later': 0}
+    tpl = EmailTemplate.objects.filter(id=template_id).first()
+    c = Campaign.objects.create(
+        name=(name or f'{tpl.name if tpl else "Campaign"} · {tz.localtime():%d %b %H:%M}')[:160],
+        audience=audience[:300], template=tpl, account=account, place_ids=ids, throttle=max(1, min(60, throttle)),
+        status='scheduled', scheduled_for=scheduled_for if later_start else None, created_by=user)
+    if not later_start:
+        start_campaign(c)
+    return {'campaign': c, 'ids': ids, 'queued': len(ids), 'dupes': dupes, 'today': today, 'later': len(ids) - today}
 
 
 @require_POST
@@ -333,19 +348,88 @@ def send_bulk(request):
         messages.error(request, 'No active email account configured.')
         return redirect('email_integrations')
 
-    result = queue_campaign(account, place_ids, template_id, throttle)
-    if result['queued'] == 0 and result['over']:
-        messages.error(request, f'{account.email} has used its {account.daily_limit} emails for today. Add another account or send tomorrow.')
+    scheduled_for = None
+    if request.POST.get('schedule') == 'later':
+        from datetime import datetime
+        from django.utils import timezone as tz
+        try:
+            scheduled_for = tz.make_aware(datetime.strptime(request.POST.get('scheduled_for', ''), '%Y-%m-%dT%H:%M'))
+        except ValueError:
+            messages.error(request, 'Pick a date and time to schedule the campaign.')
+            return redirect('compose_bulk')
+        if scheduled_for <= tz.now():
+            messages.error(request, 'The scheduled time is in the past. Pick a later time (IST).')
+            return redirect('compose_bulk')
+
+    if request.POST.get('all_matching') == '1':
+        audience = audience_label(QueryDict(request.POST.get('filters', ''))) or 'All new leads'
+    else:
+        audience = f'{len(place_ids)} hand-picked lead{"s" if len(place_ids) != 1 else ""}'
+    result = queue_campaign(account, place_ids, template_id, throttle, name=request.POST.get('campaign_name', '').strip(),
+                            scheduled_for=scheduled_for, user=request.user, audience=audience)
+    c = result['campaign']
+    if not c:
+        messages.error(request, 'None of the selected leads has an email address.')
         return redirect('compose_bulk')
-    unique_ids, dupes, over = result['ids'], result['dupes'], result['over']
     note = []
-    if dupes:
-        note.append(f'{dupes} duplicate address{"es" if dupes != 1 else ""} skipped')
-    if over:
-        note.append(f'{over} left for tomorrow — today’s limit on {account.email} is reached')
-    messages.success(request, f'🚀 Sending {len(unique_ids)} emails in the background'
-                              + (f' ({"; ".join(note)})' if note else '') + '.')
-    return redirect('email_history')
+    if result['dupes']:
+        note.append(f'{result["dupes"]} duplicate address{"es" if result["dupes"] != 1 else ""} skipped')
+    if scheduled_for:
+        from django.utils import timezone as tz
+        messages.success(request, f'📅 “{c.name}” is scheduled for {tz.localtime(scheduled_for):%d %b, %I:%M %p} IST '
+                                  f'to {result["queued"]} leads' + (f' ({"; ".join(note)})' if note else '') + '.')
+    else:
+        if result['later']:
+            note.append(f'{result["later"]} will continue automatically tomorrow after today’s Gmail limit')
+        messages.success(request, f'🚀 “{c.name}” started: {result["queued"]} emails'
+                                  + (f' ({"; ".join(note)})' if note else '') + '. Progress is shown below.')
+    return redirect(reverse('compose_bulk') + '#campaigns')
+
+
+def audience_label(params):
+    """'Software & IT · Lucknow · ★ 4.5+' from a Leads & Send query."""
+    parts = []
+    for k in ('cat', 'city', 'state', 'lead_status', 'rating', 'reviews', 'min_score', 'has_phone', 'has_website', 'added', 'q'):
+        v = (params.get(k) or '').strip()
+        if v and not (k == 'state' and params.get('city')):
+            parts.append(_FILTER_LABELS[k](v))
+    return ' · '.join(parts)
+
+
+@require_POST
+def campaign_cancel(request, campaign_id):
+    from .models import Campaign
+    c = get_object_or_404(Campaign, id=campaign_id)
+    if c.status in ('scheduled', 'sending', 'paused'):
+        c.status = 'cancelled'
+        c.finished_at = timezone.now()
+        c.save(update_fields=['status', 'finished_at'])
+        messages.success(request, f'“{c.name}” cancelled. Emails already sent stay sent.')
+    return redirect(reverse('compose_bulk') + '#campaigns')
+
+
+def campaigns_live(request):
+    return JsonResponse({'campaigns': [
+        {'id': c.id, 'status': c.status, 'done': c.done, 'total': c.total, 'pct': c.pct, 'failed': c.failed,
+         'opened': c.opened, 'clicked': c.clicked, 'open_rate': c.open_rate, 'click_rate': c.click_rate}
+        for c in recent_campaigns()]})
+
+
+def recent_campaigns(limit=8):
+    """Campaigns with live progress numbers, newest first."""
+    from .models import Campaign
+    out = []
+    for c in Campaign.objects.select_related('template', 'account')[:limit]:
+        logs = EmailLog.objects.filter(campaign=c)
+        agg = logs.aggregate(sent=Count('id', filter=Q(status='sent')), failed=Count('id', filter=Q(status='failed')),
+                             opened=Count('id', filter=Q(opened_count__gt=0)), clicked=Count('id', filter=Q(clicked_count__gt=0)))
+        c.sent, c.failed, c.opened, c.clicked = agg['sent'], agg['failed'], agg['opened'], agg['clicked']
+        c.done = c.sent + c.failed
+        c.pct = round(100 * c.done / c.total) if c.total else 0
+        c.open_rate = round(100 * c.opened / c.sent) if c.sent else 0
+        c.click_rate = round(100 * c.clicked / c.sent) if c.sent else 0
+        out.append(c)
+    return out
 
 
 def _rules_only_count():
@@ -491,7 +575,19 @@ def compose_bulk(request):
         'cat': f['cat'], 'q': f['q'], 'job_id': f['job'], 'min_score': f['min_score'], 'lead_status': f['lead_status'],
         'status_choices': Place.LEAD_STATUS_CHOICES,
         'preselect_template': request.GET.get('template', ''),
+        'campaigns': recent_campaigns(),
+        'audience_hint': audience_label(request.GET),
+        **_schedule_defaults(),
     })
+
+
+def _schedule_defaults():
+    from datetime import timedelta
+    now = timezone.localtime()
+    tomorrow = (now + timedelta(days=1)).replace(hour=10, minute=0)
+    monday = (now + timedelta(days=(7 - now.weekday()) or 7)).replace(hour=10, minute=0)
+    f = '%Y-%m-%dT%H:%M'
+    return {'now_local': now.strftime(f), 'tomorrow_10': tomorrow.strftime(f), 'next_monday_10': monday.strftime(f)}
 
 
 @require_POST
@@ -544,6 +640,12 @@ def email_history(request):
     status = request.GET.get('status', '').strip()
     q = request.GET.get('q', '').strip()
     logs = EmailLog.objects.select_related('account', 'template', 'place').all()
+    campaign_id = request.GET.get('campaign', '')
+    campaign = None
+    if campaign_id.isdigit():
+        from .models import Campaign
+        campaign = Campaign.objects.filter(id=int(campaign_id)).first()
+        logs = logs.filter(campaign_id=int(campaign_id))
     if status and status != 'tests':
         logs = logs.filter(is_test=False)          # tabs match the campaign counts
     if status == 'tests':
@@ -577,7 +679,7 @@ def email_history(request):
     tab_params.pop('status', None)
     window = range(max(1, page.number - 2), min(paginator.num_pages, page.number + 2) + 1)
     return render(request, 'scraper/email_history.html', {
-        'page': page, 'status': status, 'q': q, 'stats': stats,
+        'page': page, 'status': status, 'q': q, 'stats': stats, 'campaign': campaign,
         'qs': params.urlencode(), 'tab_qs': tab_params.urlencode(), 'page_window': window,
     })
 

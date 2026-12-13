@@ -96,6 +96,12 @@
         </form>
     </div>
 
+    {% if campaign %}
+    <div class="ui-codes" style="margin-bottom:12px;justify-content:space-between;">
+        <span>📣 Campaign: <b>{{ campaign.name }}</b> <span class="ui-muted" style="font-weight:500;">· {{ campaign.audience }} · {{ campaign.total }} recipients · {{ campaign.get_status_display }}</span></span>
+        <a href="{% url 'email_history' %}" class="ui-btn sm">Show all emails</a>
+    </div>
+    {% endif %}
     <nav class="ui-seg ui-tabs" aria-label="Filter by result" style="margin-bottom:14px;">
         <a href="?{{ tab_qs }}" class="{% if not status %}on{% endif %}">All <span class="n">{{ stats.all }}</span></a>
         <a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}status=sent" class="{% if status == 'sent' %}on{% endif %}">Delivered <span class="n">{{ stats.sent }}</span></a>
@@ -136,7 +142,7 @@
                     {% elif log.status == 'sent' %}<span class="ui-muted">Not yet</span>{% else %}<span class="ui-muted">—</span>{% endif %}
                 </td>
                 <td class="c-click">{% if log.clicked_count %}<span class="ui-pill blue">🔗 {{ log.clicked_count }}×</span>{% else %}<span class="ui-muted">—</span>{% endif %}</td>
-                <td><span class="ui-time" title="{{ log.sent_at|default:log.created_at|date:'d M Y, H:i' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span data-ago="{{ log.sent_at|default:log.created_at|date:'c' }}">{{ log.created_at|date:'d M, H:i' }}</span></span></td>
+                <td><span class="ui-time" title="{{ log.sent_at|default:log.created_at|date:'d M Y, H:i' }} IST"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span data-ago="{{ log.sent_at|default:log.created_at|date:'c' }}">{{ log.created_at|date:'d M, H:i' }}</span></span></td>
                 <td><a href="{% url 'email_log_detail' log.id %}" class="ui-btn soft sm">View</a></td>
             </tr>
         {% endfor %}

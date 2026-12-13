@@ -27,6 +27,29 @@
     .tf-count.warn { color:#d97706; }
     .tf-inbox { display:flex; gap:12px; align-items:center; padding:12px 14px; border:1px solid var(--border); border-radius:12px; margin-bottom:12px; background:var(--code-bg); }
     .tf-inbox .av { width:36px; height:36px; border-radius:50%; display:grid; place-items:center; background:linear-gradient(135deg,#6366f1,#a855f7); color:#fff; font-weight:700; flex:none; }
+    .tf-tabs { width:100%; margin-bottom:14px; }
+    .tf-tabs button { flex:1; justify-content:center; }
+    .ai-studio { display:flex; flex-direction:column; gap:12px; }
+    .as-block { border:1px solid var(--border); border-radius:12px; padding:12px; background:var(--code-bg); display:flex; flex-direction:column; gap:9px; }
+    .as-h { display:flex; align-items:center; gap:8px; font-size:13.5px; font-weight:800; color:var(--text); }
+    .as-h span { width:20px; height:20px; border-radius:50%; display:grid; place-items:center; font-size:11px; color:#fff; background:var(--primary); }
+    .as-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .as-grid label { display:flex; flex-direction:column; gap:3px; }
+    .as-grid small { font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:.3px; }
+    .as-grid .ui-select { height:36px; font-size:13px; }
+    .as-chips { display:flex; flex-wrap:wrap; gap:6px; }
+    .as-chips button, .as-list button { border:1px solid rgba(99,102,241,.3); background:var(--card); color:var(--primary-dark); font:inherit; font-size:12.5px;
+                                       font-weight:600; padding:6px 11px; border-radius:999px; cursor:pointer; text-align:left; }
+    .as-chips button:hover, .as-list button:hover { border-color:var(--primary); background:rgba(99,102,241,.08); }
+    .as-list { display:flex; flex-direction:column; gap:6px; }
+    .as-list button { border-radius:10px; padding:8px 11px; color:var(--text); }
+    .as-score { display:flex; align-items:center; gap:12px; margin-top:4px; }
+    .as-score b { font-size:28px; font-weight:800; letter-spacing:-.5px; }
+    .as-check { font-size:12.5px; color:var(--text); display:flex; gap:7px; padding:2px 0; }
+    .as-tip { font-size:12.5px; color:var(--text); padding:6px 9px; border-radius:8px; background:var(--card); border:1px solid var(--border); margin-top:6px; }
+    .as-status { font-size:12.5px; min-height:16px; color:var(--text-muted); }
+    .ai-studio.busy button { pointer-events:none; opacity:.6; }
+    :root[data-theme="dark"] .as-chips button, :root[data-theme="dark"] .as-list button { color:var(--primary-light); }
     .tf-inbox .s { font-weight:700; font-size:14px; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 </style>
 
@@ -52,21 +75,6 @@
             </div>
         </div>
 
-        <div class="tf-ai">
-            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                <b style="font-size:13.5px;color:var(--text);">✨ Write it with AI</b>
-                <span class="ui-muted">Gemini or Groq writes a first draft with the personalisation fields in place.</span>
-            </div>
-            <div class="tf-ai-row">
-                <input class="ui-input" id="aiGoal" placeholder="What should this email do? e.g. follow up with agencies that opened but did not reply">
-                <select class="ui-select" id="aiTone" style="width:170px;" aria-label="Tone">
-                    <option>friendly and professional</option><option>short and direct</option><option>warm and personal</option><option>formal</option><option>Hinglish, casual</option>
-                </select>
-                <button type="button" class="ui-btn primary" id="aiGo" style="flex:none;">Write draft</button>
-            </div>
-            <p class="ui-hint" id="aiMsg" style="margin:6px 0 0;"></p>
-        </div>
-
         <div class="tf-field">
             <label class="ui-label" for="fSubject">Subject * <span class="tf-count" id="subjCount"></span></label>
             <input class="ui-input" id="fSubject" type="text" name="subject" value="{{ tpl.subject|default:'' }}" required maxlength="200" placeholder="e.g. Quick idea for {&#123;name}}">
@@ -90,15 +98,64 @@
     </section>
 
     <section class="ui-card tf-sticky">
-        <div class="ui-card-head">
-            <h2><span class="ui-tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></span>Live preview</h2>
-            <span class="tools ui-muted">as "Acme Industries"</span>
+        <div class="ui-seg tf-tabs" role="tablist" aria-label="Side panel">
+            <button type="button" role="tab" id="tabPv" class="{% if not ai_open %}on{% endif %}" aria-selected="{% if ai_open %}false{% else %}true{% endif %}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Live preview</button>
+            <button type="button" role="tab" id="tabAi" class="{% if ai_open %}on{% endif %}" aria-selected="{% if ai_open %}true{% else %}false{% endif %}">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.9 5.6L19.5 9.5l-5.6 1.9L12 17l-1.9-5.6L4.5 9.5l5.6-1.9Z"/></svg>AI Studio</button>
         </div>
-        <div class="tf-inbox">
-            <span class="av">A</span>
-            <div style="min-width:0;"><div class="s" id="pvSubject">—</div><div class="ui-muted">to info@acme.example.com</div></div>
+
+        <div id="panePv" {% if ai_open %}hidden{% endif %}>
+            <div class="tf-inbox">
+                <span class="av">A</span>
+                <div style="min-width:0;"><div class="s" id="pvSubject">—</div><div class="ui-muted">to info@acme.example.com · previewed as “Acme Industries”</div></div>
+            </div>
+            <iframe class="ui-frame" id="pvFrame" style="height:560px;" sandbox title="Live preview"></iframe>
         </div>
-        <iframe class="ui-frame" id="pvFrame" style="height:560px;" sandbox title="Live preview"></iframe>
+
+        <div id="paneAi" class="ai-studio" {% if not ai_open %}hidden{% endif %}>
+            <div class="as-block">
+                <div class="as-h"><span>1</span>Write a full draft</div>
+                <textarea class="ui-input" id="aiGoal" rows="2" placeholder="What should this email achieve? e.g. Invite IT companies in Pune to a 15-minute demo"></textarea>
+                <div class="as-grid">
+                    <label><small>Audience</small><select class="ui-select" id="aiAudience">
+                        <option value="">Any business</option>
+                        {% for g, n in ai_groups %}<option>{{ g }}</option>{% endfor %}
+                    </select></label>
+                    <label><small>Tone</small><select class="ui-select" id="aiTone">
+                        <option value="friendly and professional">Friendly &amp; professional</option><option value="short and direct">Short &amp; direct</option>
+                        <option value="formal, for senior decision-makers">Formal</option><option value="warm and personal">Warm &amp; personal</option>
+                    </select></label>
+                    <label><small>Length</small><select class="ui-select" id="aiLength"><option value="short">Short (~80 words)</option><option value="medium">Medium (~150 words)</option></select></label>
+                    <label><small>Language</small><select class="ui-select" id="aiLang"><option>English</option><option>Hinglish (Hindi in Latin script)</option><option>Hindi</option></select></label>
+                </div>
+                <button type="button" class="ui-btn primary" id="aiDraft" style="width:100%;">✨ Write draft</button>
+            </div>
+
+            <div class="as-block">
+                <div class="as-h"><span>2</span>Subject line ideas</div>
+                <button type="button" class="ui-btn soft" id="aiSubj" style="width:100%;">Suggest 5 subject lines</button>
+                <div id="aiSubjList" class="as-list"></div>
+            </div>
+
+            <div class="as-block">
+                <div class="as-h"><span>3</span>Improve the body</div>
+                <div class="as-chips">
+                    <button type="button" data-rw="shorter">Shorter</button><button type="button" data-rw="persuasive">More persuasive</button>
+                    <button type="button" data-rw="formal">More formal</button><button type="button" data-rw="friendly">Friendlier</button>
+                    <button type="button" data-rw="clearer_cta">Clearer call to action</button><button type="button" data-rw="grammar">Fix grammar</button>
+                </div>
+            </div>
+
+            <div class="as-block">
+                <div class="as-h"><span>4</span>Spam &amp; quality check</div>
+                <button type="button" class="ui-btn soft" id="aiReview" style="width:100%;">Review this email</button>
+                <div id="aiReviewOut"></div>
+            </div>
+
+            <div class="as-status" id="aiMsg" aria-live="polite"></div>
+            <button type="button" class="ui-btn sm" id="aiUndo" hidden>↶ Undo last AI change</button>
+        </div>
     </section>
 </div>
 </form>
@@ -135,25 +192,64 @@
     }));
     render();
 
-    const go = document.getElementById('aiGo'), msg = document.getElementById('aiMsg');
-    go.addEventListener('click', async () => {
-        if (body.value.trim() && !confirm('Replace the current subject and body with an AI draft?')) return;
-        const fd = new FormData();
-        fd.append('csrfmiddlewaretoken', document.querySelector('#tplForm [name=csrfmiddlewaretoken]').value);
-        fd.append('goal', document.getElementById('aiGoal').value);
-        fd.append('tone', document.getElementById('aiTone').value);
-        go.disabled = true; go.textContent = 'Writing…'; msg.style.color = ''; msg.textContent = 'Usually takes 3–10 seconds.';
-        let d;
-        try { d = await (await fetch("{% url 'email_ai_draft' %}", { method: 'POST', body: fd })).json(); }
-        catch (_) { d = { ok: false, error: 'Could not reach the server.' }; }
-        go.disabled = false; go.textContent = 'Write draft';
-        if (!d.ok) { msg.style.color = '#e11d48'; msg.textContent = d.error + ' — check the keys in Integrations.'; return; }
-        if (d.subject) subj.value = d.subject;
-        body.value = d.body;
-        render();
-        msg.style.color = '#059669';
-        msg.textContent = `Draft written by ${d.usage.provider === 'groq' ? 'Groq' : 'Gemini'} (${d.usage.model})${d.usage.fallback ? ' — the first provider failed, so the backup was used' : ''}. Read it through before saving.`;
+    /* ── Tabs ── */
+    const tabPv = document.getElementById('tabPv'), tabAi = document.getElementById('tabAi');
+    const show = ai => {
+        document.getElementById('panePv').hidden = ai; document.getElementById('paneAi').hidden = !ai;
+        tabPv.classList.toggle('on', !ai); tabAi.classList.toggle('on', ai);
+        tabPv.setAttribute('aria-selected', !ai); tabAi.setAttribute('aria-selected', ai);
+        if (!ai) render();
+    };
+    tabPv.onclick = () => show(false); tabAi.onclick = () => show(true);
+
+    /* ── AI Studio ── */
+    const studio = document.getElementById('paneAi'), msg = document.getElementById('aiMsg'), undoBtn = document.getElementById('aiUndo');
+    const csrf = document.querySelector('#tplForm [name=csrfmiddlewaretoken]').value;
+    let undo = null;
+    const say = (t, kind) => { msg.textContent = t; msg.style.color = kind === 'bad' ? '#e11d48' : kind === 'ok' ? '#059669' : ''; };
+    async function call(url, data) {
+        const fd = new FormData(); Object.entries(data).forEach(([k, v]) => fd.append(k, v)); fd.append('csrfmiddlewaretoken', csrf);
+        studio.classList.add('busy'); say('Working… usually 3–10 seconds.');
+        try { return await (await fetch(url, { method: 'POST', body: fd })).json(); }
+        catch (_) { return { ok: false, error: 'Could not reach the server.' }; }
+        finally { studio.classList.remove('busy'); }
+    }
+    const remember = () => { undo = { s: subj.value, b: body.value }; undoBtn.hidden = false; };
+    undoBtn.onclick = () => { if (!undo) return; subj.value = undo.s; body.value = undo.b; undo = null; undoBtn.hidden = true; render(); say('Restored.'); };
+
+    document.getElementById('aiDraft').onclick = async () => {
+        if (body.value.trim() && !confirm('Replace the current subject and body with a new AI draft? You can undo it.')) return;
+        const d = await call("{% url 'email_ai_draft' %}", { goal: document.getElementById('aiGoal').value,
+            audience: document.getElementById('aiAudience').value, tone: document.getElementById('aiTone').value,
+            length: document.getElementById('aiLength').value, language: document.getElementById('aiLang').value });
+        if (!d.ok) return say(d.error + ' — check the AI keys in Integrations.', 'bad');
+        remember(); if (d.subject) subj.value = d.subject; body.value = d.body; render();
+        if (!document.getElementById('fName').value) document.getElementById('fName').value = 'AI · ' + (document.getElementById('aiAudience').value || 'Any business');
+        say(`Draft written by ${d.usage.provider === 'groq' ? 'Groq' : 'Gemini'}. Check the preview, then save.`, 'ok');
+    };
+    document.getElementById('aiSubj').onclick = async () => {
+        const d = await call("{% url 'email_ai_subjects' %}", { subject: subj.value, body: body.value, audience: document.getElementById('aiAudience').value });
+        const box = document.getElementById('aiSubjList'); box.innerHTML = '';
+        if (!d.ok) return say(d.error, 'bad');
+        d.ideas.forEach(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t;
+            b.onclick = () => { remember(); subj.value = t; render(); say('Subject updated.', 'ok'); }; box.appendChild(b); });
+        say('Click a subject to use it.', 'ok');
+    };
+    document.querySelectorAll('[data-rw]').forEach(btn => btn.onclick = async () => {
+        if (!body.value.trim()) return say('Write or generate a body first.', 'bad');
+        const d = await call("{% url 'email_ai_rewrite' %}", { body: body.value, mode: btn.dataset.rw });
+        if (!d.ok) return say(d.error, 'bad');
+        remember(); body.value = d.body; render(); say(`Rewritten: ${btn.textContent.toLowerCase()}. Undo if you prefer the old one.`, 'ok');
     });
+    document.getElementById('aiReview').onclick = async () => {
+        const d = await call("{% url 'email_ai_review' %}", { subject: subj.value, body: body.value });
+        const out = document.getElementById('aiReviewOut');
+        const col = d.score >= 80 ? '#059669' : d.score >= 55 ? '#d97706' : '#e11d48';
+        out.innerHTML = `<div class="as-score"><b style="color:${col}">${d.score}</b><span class="ui-muted">/ 100 · ${d.score >= 80 ? 'Ready to send' : d.score >= 55 ? 'Good, could be better' : 'Needs work'}</span></div>`
+            + d.checks.map(c => `<div class="as-check"><span>${c.ok ? '✅' : '⚠️'}</span><span>${esc(c.text)}</span></div>`).join('')
+            + (d.tips.length ? '<div class="as-h" style="margin-top:8px;font-size:12.5px;">AI suggestions</div>' + d.tips.map(t => `<div class="as-tip">${esc(t)}</div>`).join('') : '');
+        say('');
+    };
 })();
 </script>
 {% endblock %}

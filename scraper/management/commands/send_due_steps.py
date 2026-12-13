@@ -81,6 +81,11 @@ class Command(BaseCommand):
                 self.stdout.write('Another run is still going; skipping this tick.')
                 return
 
+            from scraper.email_service import process_campaigns
+            ran = process_campaigns()
+            if ran:
+                self.stdout.write('campaigns run=%d' % ran)
+
             from scraper.sequence_views import _process_due_enrollments
             sent, skipped, errors = _process_due_enrollments(limit=limit)
 

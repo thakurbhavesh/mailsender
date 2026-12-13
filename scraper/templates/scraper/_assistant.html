@@ -74,7 +74,7 @@
     const csrf = (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || '';
     const fab = document.getElementById('caFab'), panel = document.getElementById('caPanel'), body = document.getElementById('caBody');
     const input = document.getElementById('caInput');
-    const KEY = 'caChat:{{ user.id }}';
+    const KEY = 'caChat:v2:{{ user.id }}';
     let state = {}, log = [], busy = false;
 
     const esc = t => String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
