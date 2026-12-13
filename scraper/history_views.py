@@ -137,7 +137,9 @@ def email_history(request):
     paginator = Paginator(logs, per_page)
     page = paginator.get_page(request.GET.get('page'))
     for l in page.object_list:
-        l.display_name = lead_short_name(l.to_name) if l.to_name else l.to_email.split('@')[0]
+        # A test goes to you but is personalised as a lead: name the person who received it.
+        l.display_name = l.to_email.split('@')[0] if (l.is_test or not l.to_name) else lead_short_name(l.to_name)
+        l.as_lead = lead_short_name(l.to_name) if l.is_test and l.to_name else ''
         l.state = ('failed' if l.status == 'failed' else 'sending' if l.status == 'queued' else
                    'bounced' if l.bounced else 'clicked' if l.clicked_count else 'opened' if l.opened_count else 'delivered')
 

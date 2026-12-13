@@ -169,7 +169,7 @@
                 <td style="min-width:0;"><div class="eh-who">
                     <span class="eh-av" style="background:hsl({% widthratio log.id 1 47 %},62%,52%);">{{ log.display_name|first|upper }}</span>
                     <div style="min-width:0;"><div class="ui-strong ui-trunc" title="{{ log.to_name|default:log.to_email }}">{{ log.display_name }}</div>
-                    {% if log.is_test %}<span class="ui-pill violet" style="font-size:10.5px;padding:1px 7px;">Test</span>{% elif log.campaign %}<div class="ui-muted ui-trunc" title="{{ log.campaign.name }}">{{ log.campaign.name }}</div>{% endif %}</div>
+                    {% if log.is_test %}<span class="ui-pill violet" style="font-size:10.5px;padding:1px 7px;" title="{% if log.as_lead %}Personalised as {{ log.as_lead }}{% endif %}">Test{% if log.as_lead %} · as {{ log.as_lead|truncatechars:18 }}{% endif %}</span>{% elif log.campaign %}<div class="ui-muted ui-trunc" title="{{ log.campaign.name }}">{{ log.campaign.name }}</div>{% endif %}</div>
                 </div></td>
                 <td class="ui-muted ui-trunc" title="{{ log.to_email }}">{{ log.to_email }}</td>
                 <td style="min-width:0;"><div class="ui-trunc" title="{{ log.subject }}">{{ log.subject|default:"—" }}</div><div class="ui-muted ui-trunc">{{ log.template.name|default:"Custom message" }}</div></td>
