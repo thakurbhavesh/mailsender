@@ -194,3 +194,56 @@ class MarketerToolsTests(TestCase):
         self.assertTrue(Place.objects.filter(id=self.lead.id).exists())
         for path in ['/export/', '/export/csv/', '/clear-data/', '/enrich-all/']:
             self.assertEqual(self.client.get(path).status_code, 302, path)
+
+
+@override_settings(ALLOWED_HOSTS=['testserver'])
+class LeadFilterTests(TestCase):
+    def setUp(self):
+        from .models import EmailAccount
+        self.user = User.objects.create_user('mkt3', password='x')
+        CallerProfile.objects.create(user=self.user, role='email_marketer')
+        self.client.force_login(self.user)
+        self.acc = EmailAccount.objects.create(name='S', email='s@example.com', app_password='x' * 16, is_default=True, daily_limit=2)
+        self.tpl = EmailTemplate.objects.create(name='T', subject='s', body_html='b')
+        job = ScrapeJob.objects.create(search_term='t')
+        mk = lambda key, **kw: Place.objects.create(job=job, unique_key=key, **kw)
+        self.luck = mk('a', name='Lucknow Soft', email='a@x.test', address='Hazratganj, Lucknow, Uttar Pradesh 226001', rating='4.7', reviews_count=120, phone='1')
+        self.varanasi = mk('b', name='Varanasi Edu', email='b@x.test', address='Sigra, Varanasi, Uttar Pradesh 221010', rating='3.9', reviews_count=5)
+        self.pune = mk('c', name='Pune Apps', email='c@x.test', address='Baner, Pune, Maharashtra 411045', rating='4.5', reviews_count=60)
+        self.dup = mk('d', name='Lucknow Soft (copy)', email='a@x.test', address='Hazratganj, Lucknow, Uttar Pradesh 226001')
+
+    def names(self, qs):
+        r = self.client.get('/email/compose/bulk/' + qs)
+        return {p.name for p in r.context['page'].object_list}
+
+    def test_location_is_parsed_on_save(self):
+        self.assertEqual((self.luck.city, self.luck.state), ('Lucknow', 'Uttar Pradesh'))
+        self.assertEqual((self.pune.city, self.pune.state), ('Pune', 'Maharashtra'))
+
+    def test_filters(self):
+        self.assertEqual(self.names('?state=Uttar+Pradesh'), {'Lucknow Soft', 'Varanasi Edu'})
+        self.assertEqual(self.names('?city=Pune'), {'Pune Apps'})
+        self.assertEqual(self.names('?rating=4.5'), {'Lucknow Soft', 'Pune Apps'})
+        self.assertEqual(self.names('?reviews=100'), {'Lucknow Soft'})
+        self.assertEqual(self.names('?has_phone=1'), {'Lucknow Soft'})
+
+    def test_duplicate_emails_listed_once_unless_asked(self):
+        self.assertEqual(len(self.names('')), 3)
+        self.assertIn('Lucknow Soft (copy)', self.names('?dupes=1'))
+
+    def test_mailed_is_by_address(self):
+        EmailLog.objects.create(place=self.dup, to_email='a@x.test', subject='s', body_html='b', status='sent', sent_at=timezone.now())
+        self.assertNotIn('Lucknow Soft', self.names(''))            # same address mailed via the duplicate row
+
+    @mock.patch('scraper.email_views.send_bulk_async')
+    def test_send_all_matching_dedupes_and_respects_daily_limit(self, bulk):
+        self.client.post('/email/send/bulk/', {'template_id': self.tpl.id, 'account_id': self.acc.id,
+                                               'all_matching': '1', 'filters': 'state=Uttar+Pradesh&dupes=1'})
+        ids = bulk.call_args[0][1]
+        self.assertEqual(len(ids), 2)                                  # 3 UP rows, 2 addresses, limit 2
+        emails = set(Place.objects.filter(id__in=ids).values_list('email', flat=True))
+        self.assertEqual(emails, {'a@x.test', 'b@x.test'})
+        bulk.reset_mock()
+        self.client.post('/email/send/bulk/', {'template_id': self.tpl.id, 'account_id': self.acc.id,
+                                               'all_matching': '1', 'filters': ''})
+        self.assertEqual(len(bulk.call_args[0][1]), 2)                 # 3 matching, capped at today's limit

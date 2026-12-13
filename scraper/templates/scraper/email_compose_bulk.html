@@ -131,6 +131,29 @@
     .tl-row small { display:block; font-size:11.5px; color:var(--text-muted); margin-top:1px; overflow-wrap:anywhere; }
     @keyframes tlspin { to { transform:rotate(360deg); } }
     @media (prefers-reduced-motion: reduce) { .tl-row.wait .tl-dot { animation:none; } }
+    .cs-filters4 { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-bottom:10px; }
+    @media (max-width:900px) { .cs-filters4 { grid-template-columns:1fr 1fr; } }
+    .cs-f { display:flex; flex-direction:column; gap:4px; min-width:0; }
+    .cs-f > span { font-size:11.5px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:.4px; }
+    .cs-more { margin:2px 0 10px; }
+    .cs-more summary { cursor:pointer; font-size:13px; font-weight:600; color:var(--primary); width:max-content; list-style:none; }
+    .cs-more summary::before { content:'+ '; }
+    .cs-more[open] summary::before { content:'− '; }
+    .cs-more-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-top:10px; padding:12px; border-radius:12px; background:var(--code-bg); }
+    @media (max-width:900px) { .cs-more-grid { grid-template-columns:1fr 1fr; } }
+    .cs-checks { grid-column:1/-1; display:flex; gap:18px; flex-wrap:wrap; }
+    .cs-checks label { display:inline-flex; align-items:center; gap:7px; font-size:13px; font-weight:600; color:var(--text); cursor:pointer; }
+    .cs-checks input { appearance:auto; width:15px; height:15px; margin:0; padding:0; accent-color:var(--primary); }
+    .cs-chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+    .cs-chip { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; font-size:12.5px; font-weight:600;
+               background:rgba(99,102,241,.10); color:var(--primary-dark); text-decoration:none; }
+    .cs-chip span { font-size:14px; opacity:.7; }
+    .cs-chip:hover { background:rgba(99,102,241,.18); }
+    .cs-chip.clear { background:none; color:var(--text-muted); }
+    :root[data-theme="dark"] .cs-chip { color:var(--primary-light); }
+    .cs-allbar { display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; padding:9px 12px; margin-bottom:10px;
+                 border-radius:10px; background:rgba(99,102,241,.08); font-size:13px; color:var(--text); }
+    .cs-allbar[hidden] { display:none; }
     .cs-empty { text-align:center; padding:48px 16px; color:var(--text-muted); }
     .cs-empty svg { width:36px; height:36px; opacity:.5; margin-bottom:8px; }
 </style>
@@ -143,7 +166,10 @@
 {% endif %}
 
 {# The filter form and the send form are siblings: nesting them made "Filter" submit the send form. #}
-<form method="post" action="{% url 'email_send_bulk' %}" id="sendForm">{% csrf_token %}</form>
+<form method="post" action="{% url 'email_send_bulk' %}" id="sendForm">{% csrf_token %}
+    <input type="hidden" name="all_matching" id="allMatching" value="">
+    <input type="hidden" name="filters" value="{{ filter_qs }}">
+</form>
 
 <div class="cs-grid">
     <section class="cs-card">
@@ -175,56 +201,89 @@
 
         <form method="get" id="filterForm">
             <input type="hidden" name="mailed" value="{{ mailed }}">
+            {% if job_id %}<input type="hidden" name="job" value="{{ job_id }}">{% endif %}
             <div class="cs-search">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
                 <input class="cs-input" type="search" name="q" value="{{ q }}" placeholder="Search name, email or address…" aria-label="Search leads">
             </div>
-            <div class="cs-filters">
-                <select class="cs-select" name="cat" aria-label="Category" onchange="this.form.submit()">
-                    <option value="">All Categories</option>
-                    {% if groups %}<optgroup label="Groups">
-                    {% for g, n in groups %}<option value="g:{{ g }}" {% if cat == 'g:'|add:g %}selected{% endif %}>{{ g }} ({{ n }})</option>{% endfor %}
-                    </optgroup>{% endif %}
-                    {% if ungrouped %}<optgroup label="Not grouped yet">
-                    {% for c, n in ungrouped %}<option value="c:{{ c }}" {% if cat == 'c:'|add:c %}selected{% endif %}>{{ c }} ({{ n }})</option>{% endfor %}
-                    </optgroup>{% endif %}
-                </select>
-                <select class="cs-select" name="lead_status" aria-label="Lead status" onchange="this.form.submit()">
-                    <option value="">All Statuses</option>
+            <div class="cs-filters4">
+                <label class="cs-f"><span>Category</span>
+                <select class="cs-select" name="cat" onchange="this.form.submit()">
+                    <option value="">All categories</option>
+                    {% if groups %}<optgroup label="Groups">{% for g, n in groups %}<option value="g:{{ g }}" {% if cat == 'g:'|add:g %}selected{% endif %}>{{ g }} ({{ n }})</option>{% endfor %}</optgroup>{% endif %}
+                    {% if ungrouped %}<optgroup label="Not grouped yet">{% for c, n in ungrouped %}<option value="c:{{ c }}" {% if cat == 'c:'|add:c %}selected{% endif %}>{{ c }} ({{ n }})</option>{% endfor %}</optgroup>{% endif %}
+                </select></label>
+                <label class="cs-f"><span>State</span>
+                <select class="cs-select" name="state" id="fState" onchange="document.getElementById('fCity').value='';this.form.submit()">
+                    <option value="">All states</option>
+                    {% for st, n in states %}<option value="{{ st }}" {% if f.state == st %}selected{% endif %}>{{ st }} ({{ n }})</option>{% endfor %}
+                </select></label>
+                <label class="cs-f"><span>City</span>
+                <select class="cs-select" name="city" id="fCity" onchange="this.form.submit()">
+                    <option value="">All cities</option>
+                    {% for st, ci, n in cities %}<option value="{{ ci }}" data-state="{{ st }}" {% if f.city == ci %}selected{% endif %}>{{ ci }} ({{ n }})</option>{% endfor %}
+                </select></label>
+                <label class="cs-f"><span>Stage</span>
+                <select class="cs-select" name="lead_status" onchange="this.form.submit()">
+                    <option value="">All stages</option>
                     {% for v,l in status_choices %}<option value="{{ v }}" {% if v == lead_status %}selected{% endif %}>{{ l }}</option>{% endfor %}
-                </select>
-                <input class="cs-input" type="number" name="min_score" value="{{ min_score }}" placeholder="Min score" min="0" max="100" aria-label="Minimum score">
+                </select></label>
             </div>
-            {% if job_id %}<input type="hidden" name="job" value="{{ job_id }}">{% endif %}
+
+            <details class="cs-more" {% if more_open %}open{% endif %}>
+                <summary>More filters</summary>
+                <div class="cs-more-grid">
+                    <label class="cs-f"><span>Min score</span><input class="cs-input" type="number" name="min_score" value="{{ min_score }}" placeholder="e.g. 70" min="0" max="100"></label>
+                    <label class="cs-f"><span>Google rating</span>
+                        <select class="cs-select" name="rating"><option value="">Any</option><option value="4" {% if f.rating == '4' %}selected{% endif %}>★ 4.0 and up</option><option value="4.5" {% if f.rating == '4.5' %}selected{% endif %}>★ 4.5 and up</option></select></label>
+                    <label class="cs-f"><span>Reviews</span>
+                        <select class="cs-select" name="reviews"><option value="">Any</option><option value="10" {% if f.reviews == '10' %}selected{% endif %}>10+ reviews</option><option value="50" {% if f.reviews == '50' %}selected{% endif %}>50+ reviews</option><option value="100" {% if f.reviews == '100' %}selected{% endif %}>100+ reviews</option><option value="500" {% if f.reviews == '500' %}selected{% endif %}>500+ reviews</option></select></label>
+                    <label class="cs-f"><span>Added</span>
+                        <select class="cs-select" name="added"><option value="">Any time</option><option value="7" {% if f.added == '7' %}selected{% endif %}>Last 7 days</option><option value="30" {% if f.added == '30' %}selected{% endif %}>Last 30 days</option><option value="90" {% if f.added == '90' %}selected{% endif %}>Last 90 days</option></select></label>
+                    <div class="cs-checks">
+                        <label><input type="checkbox" name="has_phone" value="1" {% if f.has_phone == '1' %}checked{% endif %}> Has phone</label>
+                        <label><input type="checkbox" name="has_website" value="1" {% if f.has_website == '1' %}checked{% endif %}> Has website</label>
+                        <label title="By default each email address is listed once"><input type="checkbox" name="dupes" value="1" {% if f.dupes == '1' %}checked{% endif %}> Show duplicate emails</label>
+                    </div>
+                </div>
+            </details>
+
+            {% if chips %}
+            <div class="cs-chips">
+                {% for c in chips %}<a href="{{ c.url }}" class="cs-chip" title="Remove this filter">{{ c.label }} <span aria-hidden="true">×</span></a>{% endfor %}
+                <a href="{% url 'compose_bulk' %}?mailed={{ mailed }}" class="cs-chip clear">Clear all</a>
+            </div>
+            {% endif %}
 
             <div class="cs-bar">
                 {% if page.object_list %}
-                <label class="cs-btn chk"><input type="checkbox" id="selectAll"> Select all on this page</label>
+                <label class="cs-btn chk"><input type="checkbox" id="selectAll"> Select page</label>
                 {% endif %}
                 <button type="submit" class="cs-btn soft">
                     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h15a1.5 1.5 0 0 1 1.1 2.5L15 11.6V19a1 1 0 0 1-1.5.9l-3-1.8a1 1 0 0 1-.5-.9v-5.6L3.4 5.5A1.5 1.5 0 0 1 3 4.5Z"/></svg>
-                    Filter
+                    Apply
                 </button>
-                {% if has_filters %}
-                <a href="{% url 'compose_bulk' %}" class="cs-btn">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
-                    Reset
-                </a>
-                {% endif %}
                 <select class="cs-select cs-sort" name="sort" aria-label="Sort" onchange="this.form.submit()">
                     <option value="score" {% if sort == 'score' %}selected{% endif %}>Best score first</option>
                     <option value="newest" {% if sort == 'newest' %}selected{% endif %}>Newest added first</option>
+                    <option value="reviews" {% if sort == 'reviews' %}selected{% endif %}>Most reviews first</option>
                     {% if mailed != 'new' %}<option value="recent_mail" {% if sort == 'recent_mail' %}selected{% endif %}>Recently mailed first</option>{% endif %}
                 </select>
                 {% if page.object_list %}<span class="cs-selcount" aria-live="polite"><b id="selCount">0</b> selected</span>{% endif %}
             </div>
+            {% if dupes_hidden %}<p class="cs-hint" style="margin:-4px 0 10px;">{{ dupes_hidden }} leads share an email with another lead — each address is listed once, so nobody gets the same mail twice.</p>{% endif %}
         </form>
+
+        <div class="cs-allbar" id="allBar" hidden>
+            <span id="allMsg"></span>
+            <button type="button" class="cs-btn soft" id="allBtn"></button>
+        </div>
 
         {% if page.object_list %}
         <div class="cs-table">
             <table>
                 <thead>
-                    <tr><th style="width:40px;"><span class="sr-only" style="position:absolute;left:-9999px;">Select</span></th><th>Name &amp; Email</th><th style="width:80px;">Score</th><th style="width:170px;">Category</th></tr>
+                    <tr><th style="width:40px;"><span class="sr-only" style="position:absolute;left:-9999px;">Select</span></th><th>Name &amp; Email</th><th style="width:72px;">Score</th><th style="width:150px;">Category</th><th style="width:140px;">Location</th></tr>
                 </thead>
                 <tbody>
                 {% for p in page.object_list %}
@@ -234,6 +293,7 @@
                         <td><div class="cs-name" title="{{ p.name }}">{{ p.name }}</div><div class="cs-mail">{{ p.email }}{% if p.last_mailed %}<span class="cs-tag done" title="Last mailed {{ p.last_mailed|date:'d M Y, H:i' }}">Mailed {{ p.last_mailed|date:'j M' }}</span>{% elif mailed != 'new' %}<span class="cs-tag new">New</span>{% endif %}</div></td>
                         <td><span class="score-pill score-{% if p.lead_score >= 70 %}hi{% elif p.lead_score >= 40 %}md{% else %}lo{% endif %}">{{ p.lead_score }}</span></td>
                         <td class="cs-cat" title="{{ p.category }}">{{ p.category|default:"—"|truncatechars:24 }}</td>
+                        <td class="cs-cat" title="{{ p.address }}">{% if p.city %}<b style="color:var(--text);font-weight:600;">{{ p.city }}</b>{% endif %}{% if p.state and p.state != p.city %}<div>{{ p.state }}</div>{% endif %}{% if not p.city and not p.state %}—{% endif %}</td>
                     </tr>
                 {% endfor %}
                 </tbody>
@@ -356,15 +416,31 @@
     const tplSel = document.getElementById('tplSelect');
     const hasAccount = {{ default_account|yesno:"true,false" }};
 
+    const TOTAL = {{ all_count }};
+    let allMatching = false;
+    const allBar = document.getElementById('allBar'), allMsg = document.getElementById('allMsg'), allBtn = document.getElementById('allBtn');
+    const currentCount = () => allMatching ? TOTAL : rcps.filter(c => c.checked).length;
+    allBtn.addEventListener('click', () => {
+        allMatching = !allMatching;
+        if (!allMatching) rcps.forEach(c => c.checked = false);
+        sync();
+    });
     function sync() {
-        const n = rcps.filter(c => c.checked).length;
+        const picked = rcps.filter(c => c.checked).length;
+        if (allMatching && picked < rcps.length) allMatching = false;     // unticking a row cancels "all"
+        const n = currentCount();
+        document.getElementById('allMatching').value = allMatching ? '1' : '';
+        const pageFull = rcps.length && picked === rcps.length;
+        allBar.hidden = !(pageFull && TOTAL > rcps.length);
+        if (allMatching) { allMsg.innerHTML = `All <b>${TOTAL}</b> leads matching these filters are selected.`; allBtn.textContent = 'Clear selection'; }
+        else { allMsg.innerHTML = `All <b>${picked}</b> leads on this page are selected.`; allBtn.textContent = `Select all ${TOTAL} matching leads`; }
         rcps.forEach(c => c.closest('tr').classList.toggle('on', c.checked));
         if (selCount) selCount.textContent = n;
         sendCount.textContent = n;
         sendNoun.textContent = n === 1 ? 'Lead' : 'Leads';
         if (allCb) {
-            allCb.checked = n > 0 && n === rcps.length;
-            allCb.indeterminate = n > 0 && n < rcps.length;
+            allCb.checked = picked > 0 && picked === rcps.length;
+            allCb.indeterminate = picked > 0 && picked < rcps.length;
         }
         let why = '';
         if (!hasAccount) why = 'No sending account connected.';
@@ -463,7 +539,7 @@
     });
 
     document.getElementById('sendForm').addEventListener('submit', e => {
-        const n = rcps.filter(c => c.checked).length;
+        const n = currentCount();
         const acc = document.querySelector('[name=account_id]');
         const from = acc && acc.selectedOptions[0] ? acc.selectedOptions[0].text.split(' (')[0] : '';
         if (!confirm(`Send "${tplSel.selectedOptions[0].text}" to ${n} lead${n === 1 ? '' : 's'}${from ? ' from ' + from : ''}?`)) {
@@ -473,6 +549,13 @@
             sendWhy.textContent = 'Starting…';
         }
     });
+
+    /* City list follows the chosen state */
+    const fState = document.getElementById('fState'), fCity = document.getElementById('fCity');
+    if (fState && fCity) {
+        const st = fState.value;
+        [...fCity.options].forEach(o => { if (o.value) o.hidden = !!st && o.dataset.state !== st; });
+    }
 
     sync();
 })();

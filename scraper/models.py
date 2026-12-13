@@ -25,6 +25,19 @@ def lead_city(address):
     return re.sub(r'\d', '', parts[-1]).strip()
 
 
+def lead_state(address):
+    """'..., Lucknow, Uttar Pradesh 226001, India' -> 'Uttar Pradesh'."""
+    parts = [p.strip() for p in (address or '').split(',') if p.strip()]
+    while parts and parts[-1].lower() in ('india', 'in'):
+        parts.pop()
+    if not parts:
+        return ''
+    state = re.sub(r'[\d\-]', '', parts[-1]).strip()
+    if not state and len(parts) > 1:        # '..., Delhi, 110005'
+        state = re.sub(r'\d', '', parts[-2]).strip()
+    return state[:60]
+
+
 def lead_context(place):
     """Merge fields every template understands."""
     return {
@@ -83,6 +96,9 @@ class Place(models.Model):
     rating_reviews = models.CharField(max_length=50, blank=True, default='')
     category = models.CharField(max_length=200, blank=True, default='')
     address = models.TextField(blank=True, default='')
+    # Parsed from the address on save, for location filters. city=None means not parsed yet.
+    city = models.CharField(max_length=80, null=True, blank=True, db_index=True)
+    state = models.CharField(max_length=60, blank=True, default='', db_index=True)
     phone = models.CharField(max_length=50, blank=True, default='')
     website = models.URLField(max_length=500, blank=True, default='')
 
@@ -141,6 +157,13 @@ class Place(models.Model):
 
     def __str__(self):
         return self.name
+
+    def save(self, *args, **kwargs):
+        self.city = lead_city(self.address)[:80]
+        self.state = lead_state(self.address)
+        if kwargs.get('update_fields') is not None:
+            kwargs['update_fields'] = set(kwargs['update_fields']) | {'city', 'state'}
+        super().save(*args, **kwargs)
 
     def calculate_score(self):
         """Score 0-100 based on data completeness and rating."""

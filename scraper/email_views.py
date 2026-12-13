@@ -284,22 +284,55 @@ def send_single(request):
 
 @require_POST
 def send_bulk(request):
+    from django.http import QueryDict
     template_id = request.POST.get('template_id')
     account_id = request.POST.get('account_id')
-    place_ids = request.POST.getlist('place_ids')
-    throttle = int(request.POST.get('throttle', 2))
+    try:
+        throttle = max(1, min(60, int(request.POST.get('throttle', 2))))
+    except ValueError:
+        throttle = 2
+
+    if request.POST.get('all_matching') == '1':
+        # "Send to every lead matching the filters" — rebuild the exact same list server-side.
+        leads, _ = filtered_leads(QueryDict(request.POST.get('filters', '')))
+        place_ids = list(leads.values_list('id', flat=True))
+    else:
+        place_ids = request.POST.getlist('place_ids')
 
     if not template_id or not place_ids:
-        messages.error(request, 'Select template and at least one lead.')
+        messages.error(request, 'Select a template and at least one lead.')
         return redirect('compose_bulk')
 
     account = get_object_or_404(EmailAccount, id=account_id) if account_id else get_default_account()
     if not account:
         messages.error(request, 'No active email account configured.')
-        return redirect('email_accounts')
+        return redirect('email_integrations')
 
-    send_bulk_async(account.id, place_ids, template_id, throttle_seconds=throttle)
-    messages.success(request, f'🚀 Bulk send started: {len(place_ids)} emails queued.')
+    # One email per address, even if several leads share it.
+    seen, unique_ids = set(), []
+    for pid, email in Place.objects.filter(id__in=place_ids).exclude(email='').values_list('id', 'email'):
+        key = email.strip().lower()
+        if key not in seen:
+            seen.add(key)
+            unique_ids.append(pid)
+    dupes = len(place_ids) - len(unique_ids)
+
+    account.reset_quota_if_needed()
+    allowed = account.quota_remaining
+    if allowed <= 0:
+        messages.error(request, f'{account.email} has used its {account.daily_limit} emails for today. Add another account or send tomorrow.')
+        return redirect('compose_bulk')
+    over = max(0, len(unique_ids) - allowed)
+    unique_ids = unique_ids[:allowed]
+
+    send_bulk_async(account.id, unique_ids, template_id, throttle_seconds=throttle)
+    note = []
+    if dupes:
+        note.append(f'{dupes} duplicate address{"es" if dupes != 1 else ""} skipped')
+    if over:
+        note.append(f'{over} left for tomorrow — today’s limit on {account.email} is reached')
+    messages.success(request, f'🚀 Sending {len(unique_ids)} emails in the background'
+                              + (f' ({"; ".join(note)})' if note else '') + '.')
     return redirect('email_history')
 
 
@@ -307,53 +340,106 @@ def _rules_only_count():
     return CategoryGroup.objects.filter(source='rules').count()
 
 
-def compose_bulk(request):
-    """Pick recipients with filters, then send."""
-    q = request.GET.get('q', '').strip()
-    cat = request.GET.get('cat', '').strip()            # "g:<group>" or "c:<raw category>"
-    if not cat and request.GET.get('category'):          # old links
-        cat = 'c:' + request.GET['category'].strip()
-    job_id = request.GET.get('job', '').strip()
-    min_score = request.GET.get('min_score', '').strip()
-    status = request.GET.get('lead_status', '').strip()
-    mailed = request.GET.get('mailed', 'new')
+LEAD_FILTER_KEYS = ('q', 'cat', 'state', 'city', 'lead_status', 'min_score', 'rating', 'reviews',
+                    'has_phone', 'has_website', 'added', 'dupes', 'job')
+
+
+def filtered_leads(params):
+    """The Leads & Send filter, shared by the list and by "send to all matching".
+
+    Returns (places, info). `places` is ordered and already split by the New /
+    Mailed tab; info carries the parsed values and tab counts.
+    """
+    from datetime import timedelta
+    from django.db.models import Exists, OuterRef, Min, Subquery
+    from django.utils import timezone
+    g = lambda k, d='': (params.get(k) or d).strip()
+    f = {k: g(k) for k in LEAD_FILTER_KEYS}
+    if not f['cat'] and g('category'):                      # old links
+        f['cat'] = 'c:' + g('category')
+    mailed = g('mailed', 'new')
     if mailed not in ('new', 'mailed', 'all'):
         mailed = 'new'
-    sort = request.GET.get('sort', 'score')
+    sort = g('sort', 'score')
 
+    # Mailed means this *address* got a real email, whichever lead row it came from.
+    sent_to = EmailLog.objects.filter(to_email__iexact=OuterRef('email'), status='sent', is_test=False)
     places = (Place.objects.exclude(email='').select_related('job')
-              .annotate(last_mailed=Max('emails__sent_at', filter=Q(emails__status='sent'))))
-    if q:
-        places = places.filter(Q(name__icontains=q) | Q(email__icontains=q) | Q(address__icontains=q))
-    places = apply_category(places, cat)
-    if job_id:
-        places = places.filter(job_id=job_id)
-    if status:
-        places = places.filter(lead_status=status)
-    if min_score:
-        try:
-            places = places.filter(lead_score__gte=int(min_score))
-        except ValueError:
-            pass
+              .annotate(was_mailed=Exists(sent_to),
+                        last_mailed=Subquery(sent_to.order_by('-sent_at').values('sent_at')[:1])))
+    if f['dupes'] != '1':
+        # One row per email address: keep the first-added lead for each address.
+        first = (Place.objects.exclude(email='').values('email').annotate(keep=Min('id')).values('keep'))
+        places = places.filter(id__in=Subquery(first))
+    if f['q']:
+        places = places.filter(Q(name__icontains=f['q']) | Q(email__icontains=f['q']) | Q(address__icontains=f['q']))
+    places = apply_category(places, f['cat'])
+    if f['state']:
+        places = places.filter(state__iexact=f['state'])
+    if f['city']:
+        places = places.filter(city__iexact=f['city'])
+    if f['job']:
+        places = places.filter(job_id=f['job'])
+    if f['lead_status']:
+        places = places.filter(lead_status=f['lead_status'])
+    if f['min_score'].isdigit():
+        places = places.filter(lead_score__gte=int(f['min_score']))
+    if f['rating'] in ('4', '4.5'):
+        places = places.filter(rating__gte=f['rating'], rating__lte='5.0').exclude(rating='')   # ratings are "x.y"
+    if f['reviews'].isdigit():
+        places = places.filter(reviews_count__gte=int(f['reviews']))
+    if f['has_phone'] == '1':
+        places = places.exclude(phone='')
+    if f['has_website'] == '1':
+        places = places.exclude(website='')
+    if f['added'] in ('7', '30', '90'):
+        places = places.filter(created_at__gte=timezone.now() - timedelta(days=int(f['added'])))
 
-    # Counts for the New / Mailed / All tabs reflect the other filters.
-    tab_counts = places.aggregate(
-        all=Count('id', distinct=True),
-        mailed=Count('id', filter=Q(emails__status='sent'), distinct=True),
-    )
+    tab_counts = places.aggregate(all=Count('id'), mailed=Count('id', filter=Q(was_mailed=True)))
     tab_counts['new'] = tab_counts['all'] - tab_counts['mailed']
     if mailed == 'new':
-        places = places.filter(last_mailed__isnull=True)
+        places = places.filter(was_mailed=False)
     elif mailed == 'mailed':
-        places = places.filter(last_mailed__isnull=False)
+        places = places.filter(was_mailed=True)
 
     if sort == 'newest':
         places = places.order_by('-created_at')
+    elif sort == 'reviews':
+        places = places.order_by('-reviews_count', '-lead_score')
     elif sort == 'recent_mail' and mailed != 'new':
         places = places.order_by('-last_mailed')
     else:
         sort = 'score'
         places = places.order_by('-lead_score', '-created_at')
+    return places, {**f, 'mailed': mailed, 'sort': sort, 'tab_counts': tab_counts}
+
+
+def _location_options():
+    from collections import Counter
+    rows = Place.objects.exclude(email='').exclude(state='').values_list('state', 'city')
+    states, cities = Counter(), Counter()
+    for st, ci in rows:
+        states[st] += 1
+        if ci:
+            cities[(st, ci)] += 1
+    return (sorted(states.items(), key=lambda x: -x[1]),
+            sorted(((st, ci, n) for (st, ci), n in cities.items()), key=lambda x: (-x[2], x[1])))
+
+
+_FILTER_LABELS = {
+    'rating': lambda v: f'★ {v}+', 'reviews': lambda v: f'{v}+ reviews', 'has_phone': lambda v: 'Has phone',
+    'has_website': lambda v: 'Has website', 'added': lambda v: f'Added in last {v} days',
+    'min_score': lambda v: f'Score {v}+', 'dupes': lambda v: 'Showing duplicate emails',
+    'lead_status': lambda v: dict(Place.LEAD_STATUS_CHOICES).get(v, v), 'q': lambda v: f'“{v}”',
+    'cat': lambda v: v[2:], 'state': lambda v: v, 'city': lambda v: v, 'job': lambda v: f'Job #{v}',
+}
+
+
+def compose_bulk(request):
+    """Pick recipients with filters, then send."""
+    from .categories import ensure_locations
+    ensure_locations()
+    places, f = filtered_leads(request.GET)
     paginator = Paginator(places, 50)
     page = paginator.get_page(request.GET.get('page'))
 
@@ -361,23 +447,36 @@ def compose_bulk(request):
     templates = EmailTemplate.objects.filter(is_active=True)
     default_acc = get_default_account()
     groups, ungrouped = category_options(Place.objects.exclude(email=''))
+    states, cities = _location_options()
     params = request.GET.copy()
     params.pop('page', None)
     tab_params = params.copy()
     tab_params.pop('mailed', None)
     tab_params.pop('category', None)
 
+    chips = []
+    for k in LEAD_FILTER_KEYS:
+        if f[k]:
+            rest = params.copy()
+            rest.pop(k, None)
+            if k == 'state':
+                rest.pop('city', None)
+            chips.append({'label': _FILTER_LABELS[k](f[k]), 'url': '?' + rest.urlencode()})
+    more_open = any(f[k] for k in ('min_score', 'rating', 'reviews', 'has_phone', 'has_website', 'added', 'dupes'))
+    dupes_hidden = 0
+    if f['dupes'] != '1':
+        dupes_hidden = Place.objects.exclude(email='').count() - Place.objects.exclude(email='').values('email').distinct().count()
+
     return render(request, 'scraper/email_compose_bulk.html', {
-        'qs': params.urlencode(),
-        'tab_qs': tab_params.urlencode(),
-        'has_filters': any([q, cat, job_id, min_score, status]),
+        'qs': params.urlencode(), 'tab_qs': tab_params.urlencode(),
+        'filter_qs': params.urlencode(),
+        'has_filters': bool(chips), 'chips': chips, 'more_open': more_open, 'dupes_hidden': dupes_hidden,
         'page': page, 'all_count': paginator.count,
-        'tab_counts': tab_counts, 'mailed': mailed, 'sort': sort,
-        'accounts': accounts, 'templates': templates,
-        'default_account': default_acc,
-        'groups': groups, 'ungrouped': ungrouped, 'cat': cat, 'rules_only': _rules_only_count(),
-        'q': q, 'job_id': job_id,
-        'min_score': min_score, 'lead_status': status,
+        'tab_counts': f['tab_counts'], 'mailed': f['mailed'], 'sort': f['sort'],
+        'accounts': accounts, 'templates': templates, 'default_account': default_acc,
+        'groups': groups, 'ungrouped': ungrouped, 'rules_only': _rules_only_count(),
+        'states': states, 'cities': cities, 'f': f,
+        'cat': f['cat'], 'q': f['q'], 'job_id': f['job'], 'min_score': f['min_score'], 'lead_status': f['lead_status'],
         'status_choices': Place.LEAD_STATUS_CHOICES,
         'preselect_template': request.GET.get('template', ''),
     })

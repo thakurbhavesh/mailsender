@@ -32,3 +32,14 @@ def apply_category(places, cat):
     if cat.startswith('c:'):
         return places.filter(category__iexact=cat[2:])
     return places
+
+
+def ensure_locations():
+    """Parse city/state for leads that were bulk-created without save() (imports, upserts)."""
+    from .models import Place, lead_city, lead_state
+    todo = list(Place.objects.filter(city__isnull=True).only('id', 'address')[:5000])
+    for p in todo:
+        p.city, p.state = lead_city(p.address)[:80], lead_state(p.address)
+    if todo:
+        Place.objects.bulk_update(todo, ['city', 'state'], batch_size=500)
+    return len(todo)
