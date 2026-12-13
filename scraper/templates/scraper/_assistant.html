@@ -19,18 +19,19 @@
                background:radial-gradient(120% 140% at 100% 0%, #a78bfa 0%, transparent 55%), linear-gradient(120deg,#5b3df5,#7c3aed); }
     .ca-head::after { content:''; position:absolute; left:0; right:0; bottom:-1px; height:14px; border-radius:16px 16px 0 0; background:#f6f5fd; }
     :root[data-theme="dark"] .ca-head::after { background:#0f1222; }
-    .ca-bot { width:50px; height:50px; flex:none; filter:drop-shadow(0 6px 10px rgba(30,20,90,.35)); }
+    .ca-bot { width:46px; height:46px; flex:none; filter:drop-shadow(0 6px 10px rgba(30,20,90,.35)); }
     .ca-bot .wave { transform-origin:56px 30px; animation:caWave 2.6s ease-in-out infinite; }
     @keyframes caWave { 0%,60%,100% { transform:rotate(0); } 70% { transform:rotate(-20deg); } 80% { transform:rotate(12deg); } 90% { transform:rotate(-10deg); } }
     .ca-title { display:flex; align-items:center; gap:8px; font-size:15.5px; font-weight:800; white-space:nowrap; }
     .ca-online { display:inline-flex; align-items:center; gap:5px; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:999px; background:rgba(34,197,94,.25); color:#dcfce7; }
     .ca-online::before { content:''; width:6px; height:6px; border-radius:50%; background:#22c55e; }
-    .ca-sub { font-size:12px; opacity:.9; margin-top:3px; line-height:1.35; }
-    .ca-hbtn { width:34px; height:34px; border-radius:10px; border:0; background:rgba(255,255,255,.16); color:#fff; cursor:pointer; display:grid; place-items:center; flex:none; }
+    .ca-sub { font-size:11.5px; opacity:.9; margin-top:3px; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .ca-hbtn { width:32px; height:32px; border-radius:10px; border:0; background:rgba(255,255,255,.16); color:#fff; cursor:pointer; display:grid; place-items:center; flex:none; }
     .ca-hbtn:hover { background:rgba(255,255,255,.28); }
     .ca-hbtn svg { width:17px; height:17px; }
 
     .ca-body { flex:1; overflow-y:auto; padding:8px 14px 14px; display:flex; flex-direction:column; gap:10px; }
+    .ca-body > * { flex-shrink:0; }   /* long chats scroll; items must never squash */
     .ca-row { display:flex; gap:9px; align-items:flex-start; max-width:100%; }
     .ca-row.me { justify-content:flex-end; }
     .ca-ava { width:32px; height:32px; border-radius:50%; flex:none; background:#ede9fe; display:grid; place-items:center; margin-top:2px; }
@@ -176,7 +177,7 @@
         <svg class="ca-bot" viewBox="0 0 72 64" aria-hidden="true"><use href="#caRobot" width="64" height="64"/><g class="wave"><rect x="60" y="16" width="7" height="13" rx="3.5" fill="#c4b5fd"/></g></svg>
         <div style="min-width:0;flex:1;">
             <div class="ca-title">Campaign Assistant <span class="ca-online">Online</span></div>
-            <div class="ca-sub">AI-powered · Plan, test and send campaigns</div>
+            <div class="ca-sub" title="AI-powered · Plan, test and send campaigns">AI-powered · Plan, test and send campaigns</div>
         </div>
         <button type="button" class="ca-hbtn" id="caHistBtn" title="Chat history" aria-label="Chat history" aria-expanded="false">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.7 9.7 0 0 0-6.7 2.8L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></button>
