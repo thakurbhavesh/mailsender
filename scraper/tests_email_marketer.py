@@ -247,3 +247,63 @@ class LeadFilterTests(TestCase):
         self.client.post('/email/send/bulk/', {'template_id': self.tpl.id, 'account_id': self.acc.id,
                                                'all_matching': '1', 'filters': ''})
         self.assertEqual(len(bulk.call_args[0][1]), 2)                 # 3 matching, capped at today's limit
+
+
+@override_settings(ALLOWED_HOSTS=['testserver'])
+class AssistantTests(TestCase):
+    def setUp(self):
+        from .models import EmailAccount, CategoryGroup
+        self.user = User.objects.create_user('mkt4', password='x', email='me@example.com')
+        CallerProfile.objects.create(user=self.user, role='email_marketer')
+        self.client.force_login(self.user)
+        EmailAccount.objects.create(name='S', email='s@example.com', app_password='x' * 16, is_default=True)
+        self.tpl = EmailTemplate.objects.create(name='CN 1 · Intro — Software & IT', subject='s', body_html='b')
+        CategoryGroup.objects.create(raw='Software company', group='Software & IT')
+        job = ScrapeJob.objects.create(search_term='t')
+        for i in range(3):
+            Place.objects.create(job=job, unique_key=f'l{i}', name=f'Lucknow Soft {i}', email=f'l{i}@x.test', category='Software company',
+                                 address='Hazratganj, Lucknow, Uttar Pradesh 226001', lead_score=90 - i)
+        Place.objects.create(job=job, unique_key='p', name='Pune Soft', email='p@x.test', category='Software company',
+                             address='Baner, Pune, Maharashtra 411045')
+
+    def say(self, **payload):
+        import json as _j
+        return self.client.post('/email/assistant/', _j.dumps(payload), content_type='application/json').json()
+
+    def test_step_by_step_with_buttons(self):
+        r = self.say(action='start')
+        self.assertIn('category', r['messages'][0])
+        r = self.say(state=r['state'], set={'category': 'g:Software & IT'})
+        self.assertIn('state', r['messages'][0])
+        self.assertTrue(any('Uttar Pradesh' in c['label'] for c in r['chips']))
+        r = self.say(state=r['state'], set={'state': 'Uttar Pradesh'})
+        self.assertTrue(any(c['label'].startswith('Lucknow') for c in r['chips']))
+        r = self.say(state=r['state'], set={'city': 'Lucknow'})
+        self.assertIn('3', r['messages'][0])
+        r = self.say(state=r['state'], set={'count': 2})
+        self.assertTrue(r['chips'][0]['label'].startswith('⭐'))          # recommended template for the category
+        r = self.say(state=r['state'], set={'template_id': self.tpl.id})
+        self.assertIsNotNone(r['card'])
+        self.assertEqual(EmailLog.objects.count(), 0)                    # nothing sent without the button
+        with mock.patch('scraper.email_views.send_bulk_async') as bulk:
+            r = self.say(state=r['state'], action='send')
+        ids = bulk.call_args[0][1]
+        self.assertEqual(list(Place.objects.filter(id__in=ids).values_list('name', flat=True).order_by('name')),
+                         ['Lucknow Soft 0', 'Lucknow Soft 1'])                 # best score first, only 2
+        self.assertTrue(r['done'])
+
+    @mock.patch('scraper.assistant._extract_ai', return_value=None)
+    def test_one_sentence_fills_everything_it_can(self, _ai):
+        r = self.say(message='Lucknow ki software companies ko 2 mail bhejo')
+        self.assertEqual((r['state'].get('category'), r['state'].get('city'), r['state'].get('state'), r['state'].get('count')),
+                         ('g:Software & IT', 'Lucknow', 'Uttar Pradesh', 2))
+        self.assertIn('template', r['messages'][0])                      # only the missing question is asked
+
+    def test_tampered_state_cannot_send_without_template(self):
+        with mock.patch('scraper.email_views.send_bulk_async') as bulk:
+            self.say(state={'category': 'g:Software & IT', 'state': '*', 'city': '*', 'count': 'all', 'template_id': 99999}, action='send')
+        bulk.assert_not_called()
+
+    def test_stats(self):
+        r = self.say(action='stats')
+        self.assertIn('Aaj', r['messages'][0])

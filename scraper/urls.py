@@ -3,7 +3,7 @@ from . import (
     views, email_views, ai_views, calling_views, import_views, analytics_views,
     extra_views, shift_views, sse_views, report_views,
     email_tracking, sequence_views, calendar_views, sync_api, lead_views,
-    social_views, marketer_views,
+    social_views, marketer_views, assistant,
 )
 
 urlpatterns = [
@@ -60,6 +60,7 @@ urlpatterns = [
     path('email/settings/', marketer_views.settings_page, name='email_settings'),
     path('email/help/', marketer_views.help_page, name='email_help'),
     path('email/search/', marketer_views.search, name='email_search'),
+    path('email/assistant/', assistant.assistant, name='email_assistant'),
     path('email/accounts/', email_views.account_list, name='email_accounts'),
     path('email/accounts/new/', email_views.account_form, name='email_account_new'),
     path('email/accounts/<int:account_id>/', email_views.account_form, name='email_account_edit'),

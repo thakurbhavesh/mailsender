@@ -282,6 +282,31 @@ def send_single(request):
     return redirect('email_history')
 
 
+def queue_campaign(account, place_ids, template_id, throttle=2):
+    """Start a background send: one email per address, never past the account's daily limit.
+
+    Shared by the Send button and the chat assistant. Returns
+    {'ids': queued place ids, 'queued': n, 'dupes': skipped duplicate addresses, 'over': left for tomorrow}.
+    """
+    order = {int(pid): i for i, pid in enumerate(place_ids)}
+    rows = sorted(Place.objects.filter(id__in=place_ids).exclude(email='').values_list('id', 'email'),
+                  key=lambda r: order.get(r[0], 0))
+    seen, ids = set(), []
+    for pid, email in rows:
+        key = email.strip().lower()
+        if key not in seen:
+            seen.add(key)
+            ids.append(pid)
+    dupes = len(place_ids) - len(ids)
+    account.reset_quota_if_needed()
+    allowed = max(0, account.quota_remaining)
+    over = max(0, len(ids) - allowed)
+    ids = ids[:allowed]
+    if ids:
+        send_bulk_async(account.id, ids, template_id, throttle_seconds=throttle)
+    return {'ids': ids, 'queued': len(ids), 'dupes': dupes, 'over': over}
+
+
 @require_POST
 def send_bulk(request):
     from django.http import QueryDict
@@ -308,24 +333,11 @@ def send_bulk(request):
         messages.error(request, 'No active email account configured.')
         return redirect('email_integrations')
 
-    # One email per address, even if several leads share it.
-    seen, unique_ids = set(), []
-    for pid, email in Place.objects.filter(id__in=place_ids).exclude(email='').values_list('id', 'email'):
-        key = email.strip().lower()
-        if key not in seen:
-            seen.add(key)
-            unique_ids.append(pid)
-    dupes = len(place_ids) - len(unique_ids)
-
-    account.reset_quota_if_needed()
-    allowed = account.quota_remaining
-    if allowed <= 0:
+    result = queue_campaign(account, place_ids, template_id, throttle)
+    if result['queued'] == 0 and result['over']:
         messages.error(request, f'{account.email} has used its {account.daily_limit} emails for today. Add another account or send tomorrow.')
         return redirect('compose_bulk')
-    over = max(0, len(unique_ids) - allowed)
-    unique_ids = unique_ids[:allowed]
-
-    send_bulk_async(account.id, unique_ids, template_id, throttle_seconds=throttle)
+    unique_ids, dupes, over = result['ids'], result['dupes'], result['over']
     note = []
     if dupes:
         note.append(f'{dupes} duplicate address{"es" if dupes != 1 else ""} skipped')

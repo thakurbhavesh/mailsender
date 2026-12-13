@@ -1460,5 +1460,6 @@ startPolling();
     });
 })();
 </script>
+{% if user.is_authenticated and IS_EMAIL_MARKETER or user.is_staff %}{% include 'scraper/_assistant.html' %}{% endif %}
 </body>
 </html>
