@@ -183,7 +183,7 @@ def social_open(request, place_id, platform):
         return redirect('social_outreach')
 
     # One visit row per person per profile per day is enough signal.
-    today = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    today = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)   # the day in IST
     already = SocialTouch.objects.filter(
         place=place, platform=platform, action='visited',
         user=request.user if request.user.is_authenticated else None,
@@ -302,9 +302,9 @@ def social_panel(request, place_id):
          'open_url': reverse('social_open', args=[place.id, k])}
         for k, f in PROFILE_FIELDS.items() if getattr(place, f)
     ]
-    if place.phone:
-        profiles.append({'key': 'whatsapp', 'label': 'WhatsApp',
-                         'url': place.whatsapp_link(), 'open_url': place.whatsapp_link()})
+    wa = place.whatsapp_link()          # empty when the "phone" field holds no digits
+    if wa:
+        profiles.append({'key': 'whatsapp', 'label': 'WhatsApp', 'url': wa, 'open_url': wa})
 
     touches = [{
         'id': t.id,
@@ -322,15 +322,32 @@ def social_panel(request, place_id):
         'body': t.render(place),
     } for t in SocialTemplate.objects.filter(is_active=True)]
 
+    # Email activity for the same business, so social and email sit side by side.
+    from .models import EmailLog, lead_short_name
+    mails = EmailLog.objects.filter(is_test=False).filter(
+        Q(place=place) | (Q(to_email__iexact=place.email) if place.email else Q(pk__in=[]))).order_by('-created_at')
+    email_rows = [{
+        'id': m.id, 'subject': m.subject or '(no subject)', 'status': m.status,
+        'opened': m.opened_count, 'clicked': m.clicked_count,
+        'when': timezone.localtime(m.sent_at or m.created_at).strftime('%d %b, %I:%M %p'),
+        'url': reverse('email_log_detail', args=[m.id]),
+    } for m in mails[:5]]
+    sent = mails.filter(status='sent')
+
     return JsonResponse({
         'ok': True,
         'lead': {
-            'id': place.id, 'name': place.name,
-            'category': place.category, 'address': place.address,
-            'website': place.website, 'phone': place.phone,
+            'id': place.id, 'name': place.name, 'short_name': lead_short_name(place.name),
+            'category': place.category, 'address': place.address, 'city': place.city or '', 'state': place.state,
+            'website': place.website, 'phone': place.phone, 'email': place.email,
+            'score': place.lead_score, 'rating': place.rating, 'reviews': place.reviews_count,
             'status': place.lead_status,
             'status_label': place.get_lead_status_display(),
+            'compose_url': reverse('compose') + f'?place={place.id}' if place.email else '',
+            'lead_url': reverse('lead_detail', args=[place.id]),
         },
+        'email': {'sent': sent.count(), 'opened': sent.filter(opened_count__gt=0).count(),
+                  'clicked': sent.filter(clicked_count__gt=0).count(), 'rows': email_rows},
         'profiles': profiles,
         'touches': touches,
         'templates': templates,
@@ -374,3 +391,29 @@ def social_set_status(request, place_id):
     place.save(update_fields=['lead_status', 'updated_at'])
     return JsonResponse({'ok': True, 'status': status,
                          'label': place.get_lead_status_display()})
+
+
+
+@require_POST
+def social_ai_message(request, place_id):
+    """Write a short, personal DM for this lead and network with AI."""
+    from .ai_service import PRODUCT_BRIEF, _generate
+    from .models import lead_short_name
+    place = get_object_or_404(Place, id=place_id)
+    platform = request.POST.get('platform', 'linkedin')
+    draft = request.POST.get('draft', '').strip()[:1500]
+    limits = {'linkedin': 'under 280 characters (it may be a connection note)', 'whatsapp': 'under 70 words',
+              'instagram': 'under 50 words, casual but polite', 'facebook': 'under 60 words'}
+    prompt = f"""Write one direct message to a business on {PLATFORMS.get(platform, platform)}.
+
+Business: {lead_short_name(place.name)} — {place.category or 'business'} in {place.city or place.state or 'India'}{f', rated {place.rating} on Google' if place.rating else ''}.
+What we sell: {PRODUCT_BRIEF}
+{f'Improve this draft instead of starting fresh: {draft}' if draft else ''}
+
+Rules: professional, warm English; {limits.get(platform, 'under 60 words')}; mention something specific to their business;
+one soft question at the end; no hashtags, no emojis except at most one, no links except thechatnest.com if useful.
+Reply with ONLY the message text."""
+    text, err, usage = _generate(prompt, kind='social_dm', place=place)
+    if err:
+        return JsonResponse({'ok': False, 'error': err})
+    return JsonResponse({'ok': True, 'text': text.strip().strip('"'), 'provider': (usage or {}).get('provider', 'gemini')})

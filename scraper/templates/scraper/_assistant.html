@@ -1,70 +1,179 @@
-{# Floating campaign assistant. Included from base.html for marketers and admins. #}
+{# Floating Campaign Assistant. Included from base.html for marketers and admins. #}
 <style>
-    .ca-fab { position:fixed; right:22px; bottom:22px; z-index:900; width:58px; height:58px; border-radius:50%; border:0; cursor:pointer;
+    .ca-fab { position:fixed; right:22px; bottom:22px; z-index:900; width:60px; height:60px; border-radius:50%; border:0; cursor:pointer;
               display:grid; place-items:center; color:#fff; background:linear-gradient(135deg,#7c5cff,#5b3df5);
               box-shadow:0 14px 30px -10px rgba(91,61,245,.85); transition:transform .15s; }
     .ca-fab:hover { transform:translateY(-2px) scale(1.03); }
-    .ca-fab svg { width:26px; height:26px; }
-    .ca-fab .dot { position:absolute; top:6px; right:6px; width:11px; height:11px; border-radius:50%; background:#22c55e; border:2px solid #fff; }
-    .ca-panel { position:fixed; right:22px; bottom:92px; z-index:901; width:390px; max-width:calc(100vw - 28px); height:600px; max-height:calc(100vh - 120px);
-                display:flex; flex-direction:column; border-radius:20px; overflow:hidden; background:var(--card); border:1px solid var(--border);
-                box-shadow:0 30px 70px -20px rgba(15,23,42,.45); transform-origin:bottom right; animation:caIn .18s ease-out; }
+    .ca-fab svg { width:27px; height:27px; }
+    .ca-fab .dot { position:absolute; top:6px; right:6px; width:12px; height:12px; border-radius:50%; background:#22c55e; border:2px solid #fff; }
+
+    .ca-panel { position:fixed; right:22px; bottom:94px; z-index:901; width:400px; max-width:calc(100vw - 28px); height:640px; max-height:calc(100vh - 116px);
+                display:flex; flex-direction:column; border-radius:24px; overflow:hidden; background:#f6f5fd;
+                box-shadow:0 34px 80px -24px rgba(30,20,90,.55), 0 0 0 1px rgba(99,102,241,.12); transform-origin:bottom right; animation:caIn .2s ease-out; }
+    :root[data-theme="dark"] .ca-panel { background:#0f1222; box-shadow:0 34px 80px -24px rgba(0,0,0,.8), 0 0 0 1px #1e293b; }
     .ca-panel[hidden] { display:none; }
-    @keyframes caIn { from { opacity:0; transform:scale(.94) translateY(8px); } to { opacity:1; transform:none; } }
-    @media (prefers-reduced-motion: reduce) { .ca-panel { animation:none; } .ca-typing i { animation:none !important; } }
-    .ca-head { display:flex; align-items:center; gap:11px; padding:14px 16px; color:#fff; background:linear-gradient(120deg,#5b3df5,#7c3aed); }
-    .ca-head .lg { width:38px; height:38px; border-radius:12px; display:grid; place-items:center; background:rgba(255,255,255,.18); flex:none; }
-    .ca-head .lg svg { width:20px; height:20px; }
-    .ca-head b { display:block; font-size:15px; }
-    .ca-head small { font-size:12px; opacity:.85; }
-    .ca-head button { margin-left:auto; width:32px; height:32px; border-radius:9px; border:0; background:rgba(255,255,255,.15); color:#fff; cursor:pointer; font-size:18px; line-height:1; }
-    .ca-head button + button { margin-left:6px; }
-    .ca-head button:hover { background:rgba(255,255,255,.28); }
-    .ca-body { flex:1; overflow-y:auto; padding:16px 14px; display:flex; flex-direction:column; gap:10px; background:var(--bg); }
-    .ca-msg { max-width:86%; padding:10px 13px; border-radius:16px; font-size:13.5px; line-height:1.55; overflow-wrap:anywhere; }
-    .ca-msg.bot { align-self:flex-start; background:var(--card); border:1px solid var(--border); color:var(--text); border-bottom-left-radius:5px; }
-    .ca-msg.me { align-self:flex-end; background:linear-gradient(135deg,#6366f1,#5b3df5); color:#fff; border-bottom-right-radius:5px; }
-    .ca-msg a { color:var(--primary); font-weight:600; }
-    .ca-chips { display:flex; flex-wrap:wrap; gap:6px; align-self:flex-start; max-width:100%; }
-    .ca-chip { border:1px solid rgba(99,102,241,.35); background:var(--card); color:var(--primary-dark); font:inherit; font-size:12.5px; font-weight:600;
-               padding:6px 11px; border-radius:999px; cursor:pointer; text-decoration:none; transition:background .12s, border-color .12s; }
-    .ca-chip:hover { background:rgba(99,102,241,.10); border-color:var(--primary); }
-    .ca-chip.primary { background:linear-gradient(135deg,#6366f1,#4f46e5); border-color:transparent; color:#fff; }
-    :root[data-theme="dark"] .ca-chip { color:var(--primary-light); }
-    :root[data-theme="dark"] .ca-chip.primary { color:#fff; }
-    .ca-card { align-self:stretch; background:var(--card); border:1px solid var(--border); border-radius:14px; padding:12px 14px; font-size:13px; }
+    @keyframes caIn { from { opacity:0; transform:scale(.94) translateY(10px); } to { opacity:1; transform:none; } }
+    @media (prefers-reduced-motion: reduce) { .ca-panel, .ca-bot .wave, .ca-typing i { animation:none !important; } }
+
+    .ca-head { position:relative; display:flex; align-items:center; gap:12px; padding:16px 16px 24px; color:#fff;
+               background:radial-gradient(120% 140% at 100% 0%, #a78bfa 0%, transparent 55%), linear-gradient(120deg,#5b3df5,#7c3aed); }
+    .ca-head::after { content:''; position:absolute; left:0; right:0; bottom:-1px; height:14px; border-radius:16px 16px 0 0; background:#f6f5fd; }
+    :root[data-theme="dark"] .ca-head::after { background:#0f1222; }
+    .ca-bot { width:50px; height:50px; flex:none; filter:drop-shadow(0 6px 10px rgba(30,20,90,.35)); }
+    .ca-bot .wave { transform-origin:56px 30px; animation:caWave 2.6s ease-in-out infinite; }
+    @keyframes caWave { 0%,60%,100% { transform:rotate(0); } 70% { transform:rotate(-20deg); } 80% { transform:rotate(12deg); } 90% { transform:rotate(-10deg); } }
+    .ca-title { display:flex; align-items:center; gap:8px; font-size:15.5px; font-weight:800; white-space:nowrap; }
+    .ca-online { display:inline-flex; align-items:center; gap:5px; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:999px; background:rgba(34,197,94,.25); color:#dcfce7; }
+    .ca-online::before { content:''; width:6px; height:6px; border-radius:50%; background:#22c55e; }
+    .ca-sub { font-size:12px; opacity:.9; margin-top:3px; line-height:1.35; }
+    .ca-hbtn { width:34px; height:34px; border-radius:10px; border:0; background:rgba(255,255,255,.16); color:#fff; cursor:pointer; display:grid; place-items:center; flex:none; }
+    .ca-hbtn:hover { background:rgba(255,255,255,.28); }
+    .ca-hbtn svg { width:17px; height:17px; }
+
+    .ca-body { flex:1; overflow-y:auto; padding:8px 14px 14px; display:flex; flex-direction:column; gap:10px; }
+    .ca-row { display:flex; gap:9px; align-items:flex-start; max-width:100%; }
+    .ca-row.me { justify-content:flex-end; }
+    .ca-ava { width:32px; height:32px; border-radius:50%; flex:none; background:#ede9fe; display:grid; place-items:center; margin-top:2px; }
+    .ca-ava svg { width:26px; height:26px; }
+    .ca-col { display:flex; flex-direction:column; gap:3px; min-width:0; max-width:84%; }
+    .ca-row.me .ca-col { align-items:flex-end; }
+    .ca-msg { padding:10px 14px; border-radius:16px; font-size:13.5px; line-height:1.55; overflow-wrap:anywhere; }
+    .ca-row.bot .ca-msg { background:#fff; color:#1f2937; border-top-left-radius:5px; box-shadow:0 1px 2px rgba(30,20,90,.06), 0 4px 14px -6px rgba(30,20,90,.12); }
+    .ca-row.me .ca-msg { background:linear-gradient(135deg,#6d5cff,#5b3df5); color:#fff; border-top-right-radius:5px; }
+    :root[data-theme="dark"] .ca-row.bot .ca-msg { background:#171b2e; color:#e2e8f0; }
+    .ca-msg a { color:#5b3df5; font-weight:600; }
+    .ca-time { font-size:10.5px; color:#94a3b8; padding:0 4px; }
+
+    .ca-cards { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .ca-card-btn { display:flex; align-items:center; gap:9px; padding:10px; border-radius:14px; border:1px solid #ece9fe; background:#fff; cursor:pointer;
+                   text-align:left; font:inherit; color:#1f2937; text-decoration:none; transition:transform .12s, box-shadow .15s, border-color .15s; min-width:0; }
+    .ca-card-btn:hover { transform:translateY(-1px); border-color:#c4b5fd; box-shadow:0 10px 22px -14px rgba(91,61,245,.6); }
+    .ca-card-btn .ic { width:30px; height:30px; border-radius:10px; display:grid; place-items:center; flex:none; background:#ede9fe; font-size:17px; }
+    .ca-card-btn > div { text-align:left; flex:1; }
+    .ca-card-btn b { display:block; font-size:12.5px; line-height:1.25; }
+    .ca-card-btn small { display:block; font-size:11px; color:#64748b; margin-top:2px; line-height:1.3; }
+    .ca-card-btn .go { margin-left:auto; width:22px; height:22px; border-radius:50%; display:grid; place-items:center; flex:none; background:#f1f0fb; color:#5b3df5; font-size:13px; font-weight:800; }
+    .ca-card-btn.primary { background:linear-gradient(135deg,#6d5cff,#5b3df5); border-color:transparent; color:#fff; }
+    .ca-card-btn.primary .ic { background:rgba(255,255,255,.2); }
+    .ca-card-btn.primary small { color:rgba(255,255,255,.85); }
+    .ca-card-btn.primary .go { background:rgba(255,255,255,.22); color:#fff; }
+    :root[data-theme="dark"] .ca-card-btn:not(.primary) { background:#171b2e; border-color:#272c46; color:#e2e8f0; }
+
+    .ca-chips { display:flex; flex-wrap:wrap; gap:6px; padding-left:41px; }
+    .ca-chip { border:1px solid #ddd6fe; background:#fff; color:#4c1d95; font:inherit; font-size:12.5px; font-weight:600; padding:6px 12px;
+               border-radius:999px; cursor:pointer; text-decoration:none; transition:background .12s, border-color .12s; }
+    .ca-chip:hover { background:#f5f3ff; border-color:#a78bfa; }
+    .ca-chip.primary { background:linear-gradient(135deg,#6d5cff,#5b3df5); border-color:transparent; color:#fff; }
+    :root[data-theme="dark"] .ca-chip:not(.primary) { background:#171b2e; border-color:#2e2a5a; color:#c4b5fd; }
+
+    .ca-card { margin-left:41px; background:#fff; border:1px solid #ece9fe; border-radius:14px; padding:12px 14px; font-size:13px; color:#1f2937; }
+    :root[data-theme="dark"] .ca-card { background:#171b2e; border-color:#272c46; color:#e2e8f0; }
     .ca-card table { width:100%; border-collapse:collapse; }
-    .ca-card td { padding:5px 0; vertical-align:top; color:var(--text); }
-    .ca-card td:first-child { color:var(--text-muted); width:92px; }
-    .ca-card .smp { margin-top:8px; padding-top:8px; border-top:1px dashed var(--border); font-size:12px; color:var(--text-muted); }
+    .ca-card td { padding:5px 0; vertical-align:top; }
+    .ca-card td:first-child { color:#64748b; width:92px; }
+    .ca-card .smp { margin-top:8px; padding-top:8px; border-top:1px dashed #e2e8f0; font-size:12px; color:#64748b; }
     .ca-card .warn { margin-top:8px; padding:7px 10px; border-radius:9px; background:#fef3c7; color:#92400e; font-size:12.5px; }
-    .ca-typing { align-self:flex-start; display:flex; gap:4px; padding:12px 14px; border-radius:16px; background:var(--card); border:1px solid var(--border); }
-    .ca-typing i { width:7px; height:7px; border-radius:50%; background:#a5b4fc; animation:caB 1s infinite; }
+
+    .ca-tip { position:relative; display:flex; align-items:center; gap:12px; padding:12px 60px 12px 14px; border-radius:14px; overflow:hidden;
+              background:linear-gradient(100deg,#f3efff,#ede9fe); color:#1f2937; }
+    :root[data-theme="dark"] .ca-tip { background:linear-gradient(100deg,#1d1740,#1a1535); color:#e2e8f0; }
+    .ca-tip .bulb { font-size:24px; flex:none; }
+    .ca-tip b { display:block; font-size:13px; color:#5b3df5; }
+    .ca-tip span { font-size:12px; color:#475569; }
+    :root[data-theme="dark"] .ca-tip span { color:#94a3b8; }
+    .ca-tip svg { position:absolute; right:12px; bottom:8px; width:44px; height:28px; color:#7c3aed; opacity:.75; }
+
+    .ca-typing { display:flex; gap:4px; padding:12px 14px; border-radius:16px; background:#fff; width:max-content; }
+    :root[data-theme="dark"] .ca-typing { background:#171b2e; }
+    .ca-typing i { width:7px; height:7px; border-radius:50%; background:#a78bfa; animation:caB 1s infinite; }
     .ca-typing i:nth-child(2) { animation-delay:.15s; } .ca-typing i:nth-child(3) { animation-delay:.3s; }
     @keyframes caB { 0%,80%,100% { transform:translateY(0); opacity:.5; } 40% { transform:translateY(-5px); opacity:1; } }
-    .ca-foot { display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--border); background:var(--card); }
-    .ca-foot input { flex:1; height:42px !important; padding:0 14px !important; border-radius:12px !important; border:1px solid var(--border) !important;
-                     background:var(--input-bg) !important; color:var(--text); font:inherit; font-size:13.5px !important; }
-    .ca-foot button { width:42px; height:42px; border-radius:12px; border:0; cursor:pointer; color:#fff; background:linear-gradient(135deg,#6366f1,#4f46e5); display:grid; place-items:center; flex:none; }
-    .ca-foot button svg { width:18px; height:18px; }
-    @media (max-width:520px) { .ca-panel { right:8px; left:8px; width:auto; bottom:84px; } }
+
+    .ca-foot { padding:10px 12px 12px; }
+    .ca-input { display:flex; align-items:center; gap:8px; padding:6px 6px 6px 16px; border-radius:999px; background:#fff;
+                box-shadow:0 0 0 1px #e4e0fb, 0 8px 20px -12px rgba(30,20,90,.3); }
+    :root[data-theme="dark"] .ca-input { background:#171b2e; box-shadow:0 0 0 1px #272c46; }
+    .ca-input:focus-within { box-shadow:0 0 0 2px #8b5cf6, 0 8px 20px -12px rgba(30,20,90,.3); }
+    .ca-input input { flex:1; min-width:0; border:0 !important; outline:none; background:transparent !important; padding:8px 0 !important;
+                      font:inherit; font-size:13.5px !important; color:inherit; box-shadow:none !important; width:auto !important; }
+    .ca-send { width:40px; height:40px; border-radius:50%; border:0; cursor:pointer; color:#fff; flex:none; display:grid; place-items:center;
+               background:linear-gradient(135deg,#7c5cff,#5b3df5); box-shadow:0 6px 14px -6px rgba(91,61,245,.8); }
+    .ca-send svg { width:18px; height:18px; }
+    .ca-quick { display:flex; gap:5px; margin-top:9px; flex-wrap:nowrap; }
+    .ca-quick > button, .ca-more > button { display:inline-flex; align-items:center; gap:5px; border:1px solid #e4e0fb; background:#fff; color:#3b3266;
+               font:inherit; font-size:11px; font-weight:600; padding:5px 8px; border-radius:999px; cursor:pointer; white-space:nowrap; }
+    .ca-quick > button:hover, .ca-more > button:hover { border-color:#a78bfa; color:#5b3df5; }
+    :root[data-theme="dark"] .ca-quick > button, :root[data-theme="dark"] .ca-more > button { background:#171b2e; border-color:#272c46; color:#c4b5fd; }
+    .ca-more { position:relative; }
+    .ca-more-menu { position:absolute; bottom:calc(100% + 6px); right:0; width:230px; padding:6px; border-radius:12px; background:#fff;
+                    box-shadow:0 18px 40px -12px rgba(30,20,90,.35), 0 0 0 1px #ece9fe; z-index:5; }
+    :root[data-theme="dark"] .ca-more-menu { background:#171b2e; box-shadow:0 0 0 1px #272c46; }
+    .ca-more-menu[hidden] { display:none; }
+    .ca-more-menu button { display:block; width:100%; text-align:left; border:0; background:none; font:inherit; font-size:12.5px; padding:8px 10px; border-radius:8px; cursor:pointer; color:inherit; }
+    .ca-more-menu button:hover { background:#f5f3ff; }
+    :root[data-theme="dark"] .ca-more-menu button:hover { background:#1e1b4b; }
+    @media (max-width:520px) { .ca-panel { right:8px; left:8px; width:auto; bottom:86px; } .ca-cards { grid-template-columns:1fr; } }
 </style>
 
-<button type="button" class="ca-fab" id="caFab" aria-label="Open campaign assistant" aria-controls="caPanel" aria-expanded="false">
+{# Robot mascot, drawn inline so no image file is needed. #}
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+        <linearGradient id="caShade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#c7d2fe" stop-opacity=".6"/></linearGradient>
+        <symbol id="caRobot" viewBox="0 0 64 64">
+            <line x1="32" y1="6" x2="32" y2="13" stroke="#c4b5fd" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="32" cy="5" r="3.4" fill="#a78bfa"/>
+            <rect x="9" y="13" width="46" height="34" rx="15" fill="#f8fafc"/>
+            <rect x="9" y="13" width="46" height="34" rx="15" fill="url(#caShade)"/>
+            <rect x="15" y="20" width="34" height="20" rx="10" fill="#1e1b4b"/>
+            <ellipse cx="25" cy="30" rx="4" ry="4.6" fill="#67e8f9"/><ellipse cx="39" cy="30" rx="4" ry="4.6" fill="#67e8f9"/>
+            <path d="M27 36.5q5 3.2 10 0" stroke="#67e8f9" stroke-width="2" fill="none" stroke-linecap="round"/>
+            <rect x="4" y="24" width="6" height="12" rx="3" fill="#a78bfa"/><rect x="54" y="24" width="6" height="12" rx="3" fill="#a78bfa"/>
+            <rect x="20" y="47" width="24" height="12" rx="6" fill="#ede9fe"/>
+            <circle cx="32" cy="53" r="2.4" fill="#8b5cf6"/>
+        </symbol>
+    </defs>
+</svg>
+
+<button type="button" class="ca-fab" id="caFab" aria-label="Open Campaign Assistant" aria-controls="caPanel" aria-expanded="false">
     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.9 5.6L19.5 9.5l-5.6 1.9L12 17l-1.9-5.6L4.5 9.5l5.6-1.9Z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9Z"/></svg>
     <span class="dot"></span>
 </button>
-<section class="ca-panel" id="caPanel" hidden aria-label="Campaign assistant">
+
+<section class="ca-panel" id="caPanel" hidden aria-label="Campaign Assistant">
     <div class="ca-head">
-        <span class="lg"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.9 5.6L19.5 9.5l-5.6 1.9L12 17l-1.9-5.6L4.5 9.5l5.6-1.9Z"/></svg></span>
-        <div><b>Campaign Assistant</b><small>AI-powered · plan, test and send campaigns</small></div>
-        <button type="button" id="caNew" title="New conversation" aria-label="New conversation">↺</button>
-        <button type="button" id="caClose" title="Close" aria-label="Close">×</button>
+        <svg class="ca-bot" viewBox="0 0 72 64" aria-hidden="true"><use href="#caRobot" width="64" height="64"/><g class="wave"><rect x="60" y="16" width="7" height="13" rx="3.5" fill="#c4b5fd"/></g></svg>
+        <div style="min-width:0;flex:1;">
+            <div class="ca-title">Campaign Assistant <span class="ca-online">Online</span></div>
+            <div class="ca-sub">AI-powered · Plan, test and send campaigns</div>
+        </div>
+        <button type="button" class="ca-hbtn" id="caNew" title="New conversation" aria-label="New conversation">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+        <button type="button" class="ca-hbtn" id="caClose" title="Close" aria-label="Close">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
+
     <div class="ca-body" id="caBody" aria-live="polite"></div>
+
     <form class="ca-foot" id="caForm" autocomplete="off">
-        <input id="caInput" placeholder="Ask or type, e.g. Email 50 IT companies in Lucknow" aria-label="Message">
-        <button type="submit" aria-label="Send"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.6 10.3 20.4 3.1c.8-.3 1.6.5 1.3 1.3l-7.2 17.8c-.3.8-1.5.8-1.8 0l-2.6-6.5a1 1 0 0 0-.5-.5l-6.5-2.6c-.8-.3-.8-1.5 0-1.8Z"/></svg></button>
+        <div class="ca-input">
+            <input id="caInput" placeholder="Ask or type, e.g. Email 50 IT companies in Delhi" aria-label="Message">
+            <button type="submit" class="ca-send" aria-label="Send"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.6 10.3 20.4 3.1c.8-.3 1.6.5 1.3 1.3l-7.2 17.8c-.3.8-1.5.8-1.8 0l-2.6-6.5a1 1 0 0 0-.5-.5l-6.5-2.6c-.8-.3-.8-1.5 0-1.8Z"/></svg></button>
+        </div>
+        <div class="ca-quick">
+            <button type="button" data-ask="What are the best practices for cold emails that get replies?">⭐ Best Practices</button>
+            <button type="button" data-act="suggest">👥 Audience Ideas</button>
+            <button type="button" data-act="start">✉️ Campaign</button>
+            <div class="ca-more">
+                <button type="button" id="caMoreBtn" aria-haspopup="menu" aria-expanded="false">More ▾</button>
+                <div class="ca-more-menu" id="caMoreMenu" role="menu" hidden>
+                    <button type="button" role="menuitem" data-act="stats">📊 Today’s report</button>
+                    <button type="button" role="menuitem" data-ask="What is the best day and time to send cold emails in India?">🕙 Best time to send</button>
+                    <button type="button" role="menuitem" data-ask="Give me 5 subject lines for IT companies">✍️ Subject line ideas</button>
+                    <button type="button" role="menuitem" data-ask="How can I improve my open rate?">📈 Improve open rate</button>
+                    <button type="button" role="menuitem" data-ask="What can you do?">❓ What can you do?</button>
+                </div>
+            </div>
+        </div>
     </form>
 </section>
 
@@ -74,46 +183,63 @@
     const csrf = (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || '';
     const fab = document.getElementById('caFab'), panel = document.getElementById('caPanel'), body = document.getElementById('caBody');
     const input = document.getElementById('caInput');
-    const KEY = 'caChat:v2:{{ user.id }}';
+    const KEY = 'caChat:v3:{{ user.id }}';
+    const TIPS = ['Tuesday to Thursday, 10–11 AM IST usually gets the most opens.',
+                  'Follow up the leads who opened — they are the most likely to reply.',
+                  'Subjects of 30–50 characters read best on phones.',
+                  'Send yourself a test first and click the button to check tracking.',
+                  'Use the short company name field — it drops long SEO tails from business names.'];
     let state = {}, log = [], busy = false;
 
     const esc = t => String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    // Tiny markdown: **bold**, *italic*, [text](/local/url) — escaped first, so no HTML gets through.
     const md = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*/g, '<i>$1</i>')
                           .replace(/\[([^\]]+)\]\((\/[^)\s]*)\)/g, '<a href="$2">$1</a>');
+    const now = () => new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
     const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ state, log: log.slice(-40) })); } catch (_) {} };
     const scroll = () => body.scrollTop = body.scrollHeight;
+    const robot = '<span class="ca-ava"><svg viewBox="0 0 64 64"><use href="#caRobot"/></svg></span>';
 
     function draw(item, live) {
-        if (item.t === 'me' || item.t === 'bot') {
-            const d = document.createElement('div'); d.className = 'ca-msg ' + item.t;
-            d.innerHTML = item.t === 'bot' ? md(item.text) : esc(item.text); body.appendChild(d);
+        let el;
+        if (item.t === 'bot' || item.t === 'me') {
+            el = document.createElement('div'); el.className = 'ca-row ' + item.t;
+            el.innerHTML = (item.t === 'bot' ? robot : '') + `<div class="ca-col"><div class="ca-msg">${item.t === 'bot' ? md(item.text) : esc(item.text)}</div>`
+                + (item.time ? `<span class="ca-time">${esc(item.time)}</span>` : '') + '</div>';
         } else if (item.t === 'card') {
-            const c = item.card, d = document.createElement('div'); d.className = 'ca-card';
-            d.innerHTML = '<table>' + c.rows.map(r => `<tr><td>${esc(r[0])}</td><td><b>${esc(r[1])}</b></td></tr>`).join('') + '</table>'
+            const c = item.card; el = document.createElement('div'); el.className = 'ca-card';
+            el.innerHTML = '<table>' + c.rows.map(r => `<tr><td>${esc(r[0])}</td><td><b>${esc(r[1])}</b></td></tr>`).join('') + '</table>'
                 + (c.sample && c.sample.length ? `<div class="smp">For example: ${c.sample.map(esc).join(' · ')}</div>` : '')
                 + (c.warn ? `<div class="warn">${esc(c.warn)}</div>` : '');
-            body.appendChild(d);
+        } else if (item.t === 'tip') {
+            el = document.createElement('div'); el.className = 'ca-tip';
+            el.innerHTML = `<span class="bulb">💡</span><div><b>Pro Tip</b><span>${esc(item.text)}</span></div>
+                <svg viewBox="0 0 48 30" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 26c10-2 16-8 22-14S38 4 44 3"/><path d="M36 2h8v8"/></svg>`;
         } else if (item.t === 'chips' && live) {
-            const wrap = document.createElement('div'); wrap.className = 'ca-chips';
+            const rich = item.chips.some(ch => ch.desc);
+            el = document.createElement('div'); el.className = rich ? 'ca-cards' : 'ca-chips';
             item.chips.forEach(ch => {
-                const el = document.createElement(ch.href ? 'a' : 'button');
-                el.className = 'ca-chip' + (ch.primary ? ' primary' : ''); el.textContent = ch.label;
-                if (ch.href) el.href = ch.href; else { el.type = 'button'; el.onclick = () => { wrap.remove(); send({ label: ch.label, set: ch.set, action: ch.action }); }; }
-                wrap.appendChild(el);
+                const b = document.createElement(ch.href ? 'a' : 'button');
+                if (ch.href) b.href = ch.href; else b.type = 'button';
+                if (rich) {
+                    b.className = 'ca-card-btn' + (ch.primary ? ' primary' : '');
+                    b.innerHTML = `<span class="ic">${esc(ch.icon || '✨')}</span><div style="min-width:0;"><b>${esc(ch.label)}</b>${ch.desc ? `<small>${esc(ch.desc)}</small>` : ''}</div><span class="go">›</span>`;
+                } else { b.className = 'ca-chip' + (ch.primary ? ' primary' : ''); b.textContent = ch.label; }
+                if (!ch.href) b.onclick = () => { el.remove(); send({ label: ch.label, set: ch.set, action: ch.action }); };
+                el.appendChild(b);
             });
-            body.appendChild(wrap);
         }
+        if (el) body.appendChild(el);
     }
     function push(item) { log.push(item); draw(item, true); scroll(); save(); }
 
     async function send({ label, message, set, action }) {
         if (busy) return;
         busy = true;
-        body.querySelectorAll('.ca-chips').forEach(c => c.remove());
+        body.querySelectorAll('.ca-chips, .ca-cards').forEach(c => c.remove());
         log = log.filter(i => i.t !== 'chips');
-        if (label || message) push({ t: 'me', text: label || message });
-        const typing = document.createElement('div'); typing.className = 'ca-typing'; typing.innerHTML = '<i></i><i></i><i></i>';
+        if (label || message) push({ t: 'me', text: label || message, time: now() });
+        const typing = document.createElement('div'); typing.className = 'ca-row bot';
+        typing.innerHTML = robot + '<div class="ca-typing"><i></i><i></i><i></i></div>';
         body.appendChild(typing); scroll();
         let d;
         try {
@@ -123,34 +249,41 @@
         } catch (_) { d = { messages: ['Could not reach the server. Please reload the page and try again.'], chips: [], state }; }
         typing.remove(); busy = false;
         state = d.state || {};
-        (d.messages || []).forEach(m => push({ t: 'bot', text: m }));
+        const t = now();
+        (d.messages || []).forEach(m => push({ t: 'bot', text: m, time: t }));
         if (d.card) push({ t: 'card', card: d.card });
         if (d.chips && d.chips.length) push({ t: 'chips', chips: d.chips });
+        if (!action && !message && !set) push({ t: 'tip', text: TIPS[Math.floor(Math.random() * TIPS.length)] });
         save();
     }
 
     function open(show) {
         panel.hidden = !show; fab.setAttribute('aria-expanded', show);
-        if (show) {
-            if (!log.length) send({ message: '' });
-            setTimeout(() => input.focus(), 50); scroll();
-        }
+        if (show) { if (!log.length) send({}); setTimeout(() => input.focus(), 60); scroll(); }
         try { sessionStorage.setItem(KEY + ':open', show ? '1' : ''); } catch (_) {}
     }
     try {
         const saved = JSON.parse(sessionStorage.getItem(KEY) || 'null');
-        if (saved) { state = saved.state || {}; log = saved.log || []; log.forEach((it, i) => draw(it, i === log.length - 1)); }
+        if (saved) {
+            state = saved.state || {}; log = saved.log || [];
+            const lastChips = log.map(i => i.t).lastIndexOf('chips');
+            log.forEach((it, i) => draw(it, i === lastChips));
+        }
         if (sessionStorage.getItem(KEY + ':open')) open(true);
     } catch (_) {}
 
     fab.onclick = () => open(panel.hidden);
     document.getElementById('caClose').onclick = () => open(false);
-    document.getElementById('caNew').onclick = () => { state = {}; log = []; body.innerHTML = ''; save(); send({ action: 'reset' }); };
-    document.getElementById('caForm').onsubmit = e => {
-        e.preventDefault();
-        const t = input.value.trim(); if (!t) return;
-        input.value = ''; send({ message: t });
-    };
+    document.getElementById('caNew').onclick = () => { state = {}; log = []; body.innerHTML = ''; save(); send({}); };
+    document.getElementById('caForm').onsubmit = e => { e.preventDefault(); const t = input.value.trim(); if (!t) return; input.value = ''; send({ message: t }); };
+    const moreBtn = document.getElementById('caMoreBtn'), moreMenu = document.getElementById('caMoreMenu');
+    moreBtn.onclick = e => { e.stopPropagation(); moreMenu.hidden = !moreMenu.hidden; moreBtn.setAttribute('aria-expanded', !moreMenu.hidden); };
+    document.addEventListener('click', e => { if (!moreMenu.hidden && !moreMenu.contains(e.target)) moreMenu.hidden = true; });
+    document.querySelectorAll('.ca-foot [data-ask], .ca-foot [data-act]').forEach(b => b.addEventListener('click', () => {
+        moreMenu.hidden = true;
+        const label = b.textContent.replace(/^\S+\s/, '');
+        if (b.dataset.ask) send({ message: b.dataset.ask }); else send({ label, action: b.dataset.act });
+    }));
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) open(false); });
 })();
 </script>

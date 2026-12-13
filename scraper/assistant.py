@@ -36,9 +36,9 @@ RECOMMEND = [
     (('finance', 'legal', 'business services', 'consult'), 'CN 1 · Intro — Finance, Legal & Services'),
 ]
 
-MENU = [{'label': 'Start a campaign', 'action': 'start', 'primary': True},
-        {'label': 'Suggest the best segment', 'action': 'suggest'},
-        {'label': "Today's report", 'action': 'stats'}]
+MENU = [{'label': 'Start a campaign', 'desc': 'Create and launch your next campaign', 'icon': '🚀', 'action': 'start', 'primary': True},
+        {'label': 'Suggest the best segment', 'desc': 'Find the right audience', 'icon': '📈', 'action': 'suggest'},
+        {'label': "Today's report", 'desc': 'View campaign performance', 'icon': '📊', 'action': 'stats'}]
 
 
 # ─────────────────────────────── helpers ───────────────────────────────
@@ -483,7 +483,7 @@ def assistant(request):
         return _ask(st)
 
     if not message:
-        return _reply(['Hello! I am your Campaign Assistant.'] + HELP[:1], MENU, st)
+        return _reply(['Hello! 👋 I am your **Campaign Assistant**.', 'I can plan, test and send email campaigns for you. Try:'], MENU, st)
 
     opts = _options()
     found = _extract_ai(message, opts)

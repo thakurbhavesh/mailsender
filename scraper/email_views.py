@@ -636,54 +636,6 @@ def organize_categories(request):
 
 
 # ─── History ───────────────────────────────────────────────
-def email_history(request):
-    status = request.GET.get('status', '').strip()
-    q = request.GET.get('q', '').strip()
-    logs = EmailLog.objects.select_related('account', 'template', 'place').all()
-    campaign_id = request.GET.get('campaign', '')
-    campaign = None
-    if campaign_id.isdigit():
-        from .models import Campaign
-        campaign = Campaign.objects.filter(id=int(campaign_id)).first()
-        logs = logs.filter(campaign_id=int(campaign_id))
-    if status and status != 'tests':
-        logs = logs.filter(is_test=False)          # tabs match the campaign counts
-    if status == 'tests':
-        logs = logs.filter(is_test=True)
-    elif status == 'opened':
-        logs = logs.filter(opened_count__gt=0)
-    elif status == 'clicked':
-        logs = logs.filter(clicked_count__gt=0)
-    elif status:
-        logs = logs.filter(status=status)
-    if q:
-        logs = logs.filter(Q(to_email__icontains=q) | Q(subject__icontains=q))
-    paginator = Paginator(logs, 25)
-    page = paginator.get_page(request.GET.get('page'))
-    every = EmailLog.objects.filter(is_test=False)
-    sent = every.filter(status='sent').count()
-    opened = every.filter(status='sent', opened_count__gt=0).count()
-    clicked = every.filter(status='sent', clicked_count__gt=0).count()
-    stats = {
-        'sent': sent, 'opened': opened, 'clicked': clicked,
-        'failed': every.filter(status='failed').count(),
-        'queued': every.filter(status='queued').count(),
-        'tests': EmailLog.objects.filter(is_test=True).count(),
-        'all': EmailLog.objects.count(),          # the All tab lists test sends too
-        'open_rate': round(100 * opened / sent) if sent else 0,
-        'click_rate': round(100 * clicked / sent) if sent else 0,
-    }
-    params = request.GET.copy()
-    params.pop('page', None)
-    tab_params = params.copy()
-    tab_params.pop('status', None)
-    window = range(max(1, page.number - 2), min(paginator.num_pages, page.number + 2) + 1)
-    return render(request, 'scraper/email_history.html', {
-        'page': page, 'status': status, 'q': q, 'stats': stats, 'campaign': campaign,
-        'qs': params.urlencode(), 'tab_qs': tab_params.urlencode(), 'page_window': window,
-    })
-
-
 def log_detail(request, log_id):
     log = get_object_or_404(EmailLog, id=log_id)
     return render(request, 'scraper/email_log_detail.html', {'log': log})

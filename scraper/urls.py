@@ -3,7 +3,7 @@ from . import (
     views, email_views, ai_views, calling_views, import_views, analytics_views,
     extra_views, shift_views, sse_views, report_views,
     email_tracking, sequence_views, calendar_views, sync_api, lead_views,
-    social_views, marketer_views, assistant,
+    social_views, marketer_views, assistant, history_views,
 )
 
 urlpatterns = [
@@ -29,6 +29,7 @@ urlpatterns = [
     path('social/<int:place_id>/log/', social_views.social_log, name='social_log'),
     path('social/bulk/', social_views.social_bulk, name='social_bulk'),
     path('social/<int:place_id>/panel/', social_views.social_panel, name='social_panel'),
+    path('social/<int:place_id>/ai-message/', social_views.social_ai_message, name='social_ai_message'),
     path('social/<int:place_id>/status/', social_views.social_set_status, name='social_set_status'),
     path('social/touch/<int:touch_id>/update/', social_views.social_touch_update, name='social_touch_update'),
     path('social/touch/<int:touch_id>/delete/', social_views.social_touch_delete, name='social_touch_delete'),
@@ -85,7 +86,8 @@ urlpatterns = [
     path('email/send/bulk/', email_views.send_bulk, name='email_send_bulk'),
     path('email/campaigns/live/', email_views.campaigns_live, name='campaigns_live'),
     path('email/campaigns/<int:campaign_id>/cancel/', email_views.campaign_cancel, name='campaign_cancel'),
-    path('email/history/', email_views.email_history, name='email_history'),
+    path('email/history/', history_views.email_history, name='email_history'),
+    path('email/history/export/', history_views.history_export, name='email_history_export'),
     path('email/history/<int:log_id>/', email_views.log_detail, name='email_log_detail'),
 
     # AI (Gemini)

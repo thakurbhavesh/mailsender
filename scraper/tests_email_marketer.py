@@ -404,3 +404,36 @@ class StudioAndTimeTests(TestCase):
         a.save()
         a.reset_quota_if_needed()
         self.assertEqual(a.sent_today, 5)                               # same IST day: no reset
+
+
+@override_settings(ALLOWED_HOSTS=['testserver'])
+class SocialPanelTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user('mkt6', password='x')
+        CallerProfile.objects.create(user=self.user, role='email_marketer')
+        self.client.force_login(self.user)
+        job = ScrapeJob.objects.create(search_term='t')
+        self.p = Place.objects.create(job=job, unique_key='s1', name='Acme Soft | Best IT', email='a@acme.test', phone='9876543210',
+                                      linkedin='https://linkedin.com/company/acme', address='Gomti Nagar, Lucknow, Uttar Pradesh 226010')
+        EmailLog.objects.create(place=self.p, to_email='a@acme.test', subject='Hi', body_html='b', status='sent',
+                                sent_at=timezone.now(), opened_count=2, clicked_count=1)
+
+    def test_panel_includes_email_activity_and_profiles(self):
+        d = self.client.get(f'/social/{self.p.id}/panel/').json()
+        self.assertEqual((d['lead']['short_name'], d['lead']['city']), ('Acme Soft', 'Lucknow'))
+        self.assertEqual((d['email']['sent'], d['email']['opened'], d['email']['clicked']), (1, 1, 1))
+        self.assertEqual({p['key'] for p in d['profiles']}, {'linkedin', 'whatsapp'})
+
+    @mock.patch('scraper.ai_service._generate', return_value=('"Hi Acme Soft team, quick question about team chat?"', None, {'provider': 'groq'}))
+    def test_ai_message(self, _g):
+        d = self.client.post(f'/social/{self.p.id}/ai-message/', {'platform': 'linkedin'}).json()
+        self.assertEqual((d['ok'], d['provider']), (True, 'groq'))
+        self.assertFalse(d['text'].startswith('"'))
+
+    def test_whatsapp_numbers(self):
+        mk = lambda ph: Place(phone=ph).whatsapp_link()
+        self.assertTrue(mk('092054 71661').startswith('https://wa.me/919205471661'))
+        self.assertTrue(mk('+91 98765 43210').startswith('https://wa.me/919876543210'))
+        self.assertTrue(mk('98765 43210').startswith('https://wa.me/919876543210'))
+        self.assertEqual(mk('Get directions to AVJ Training'), '')
+        self.assertEqual(mk('0522 2345'), '')

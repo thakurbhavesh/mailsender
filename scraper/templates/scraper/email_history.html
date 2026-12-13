@@ -1,149 +1,195 @@
 {% extends 'scraper/base.html' %}
-{% block heading %}<span class="ui-h-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></span>Email History<style>
-    .live { display:inline-flex; align-items:center; gap:6px; font-size:11.5px; font-weight:700; color:#059669; padding:3px 9px; border-radius:999px; background:rgba(16,185,129,.1); }
-    .live i { width:7px; height:7px; border-radius:50%; background:#10b981; box-shadow:0 0 0 0 rgba(16,185,129,.6); animation:livePulse 2s infinite; }
-    @keyframes livePulse { 0% { box-shadow:0 0 0 0 rgba(16,185,129,.55); } 70% { box-shadow:0 0 0 7px rgba(16,185,129,0); } 100% { box-shadow:0 0 0 0 rgba(16,185,129,0); } }
-    @media (prefers-reduced-motion: reduce) { .live i { animation:none; } }
-    tr.flash td { animation:rowFlash 2.4s ease-out; }
-    @keyframes rowFlash { 0% { background:rgba(16,185,129,.18); } 100% { background:transparent; } }
-</style>
-<script>
-(() => {
-    const rows = [...document.querySelectorAll('tr[data-log]')];
-    if (!rows.length) return;
-    const ids = rows.map(r => r.dataset.log).join(',');
-    const seen = {};
-    const fmtAgo = iso => { const s = (Date.now() - new Date(iso)) / 1000; return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : Math.round(s / 3600) + ' h ago'; };
-    async function tick() {
-        if (document.hidden) return;
-        let d; try { d = await (await fetch("{% url 'email_history_live' %}?ids=" + ids)).json(); } catch (_) { return; }
-        rows.forEach(tr => {
-            const r = d.rows[tr.dataset.log]; if (!r) return;
-            const key = r.opened + ':' + r.clicked, first = !(tr.dataset.log in seen);
-            if (!first && seen[tr.dataset.log] !== key) { tr.classList.remove('flash'); void tr.offsetWidth; tr.classList.add('flash'); }
-            seen[tr.dataset.log] = key;
-            tr.querySelector('.c-open').innerHTML = r.opened
-                ? `<span class="ui-pill violet">👁 ${r.opened}×</span><div class="ui-muted" style="margin-top:3px;">${r.opened_at ? fmtAgo(r.opened_at) : ''}</div>`
-                : (r.status === 'sent' ? '<span class="ui-muted">Not yet</span>' : '<span class="ui-muted">—</span>');
-            tr.querySelector('.c-click').innerHTML = r.clicked ? `<span class="ui-pill blue">🔗 ${r.clicked}×</span>` : '<span class="ui-muted">—</span>';
-        });
-    }
-    tick(); setInterval(tick, 10000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
-})();
-</script>
-{% endblock %}
-{% block subheading %}Every email sent, and who opened or clicked it<style>
-    .live { display:inline-flex; align-items:center; gap:6px; font-size:11.5px; font-weight:700; color:#059669; padding:3px 9px; border-radius:999px; background:rgba(16,185,129,.1); }
-    .live i { width:7px; height:7px; border-radius:50%; background:#10b981; box-shadow:0 0 0 0 rgba(16,185,129,.6); animation:livePulse 2s infinite; }
-    @keyframes livePulse { 0% { box-shadow:0 0 0 0 rgba(16,185,129,.55); } 70% { box-shadow:0 0 0 7px rgba(16,185,129,0); } 100% { box-shadow:0 0 0 0 rgba(16,185,129,0); } }
-    @media (prefers-reduced-motion: reduce) { .live i { animation:none; } }
-    tr.flash td { animation:rowFlash 2.4s ease-out; }
-    @keyframes rowFlash { 0% { background:rgba(16,185,129,.18); } 100% { background:transparent; } }
-</style>
-<script>
-(() => {
-    const rows = [...document.querySelectorAll('tr[data-log]')];
-    if (!rows.length) return;
-    const ids = rows.map(r => r.dataset.log).join(',');
-    const seen = {};
-    const fmtAgo = iso => { const s = (Date.now() - new Date(iso)) / 1000; return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : Math.round(s / 3600) + ' h ago'; };
-    async function tick() {
-        if (document.hidden) return;
-        let d; try { d = await (await fetch("{% url 'email_history_live' %}?ids=" + ids)).json(); } catch (_) { return; }
-        rows.forEach(tr => {
-            const r = d.rows[tr.dataset.log]; if (!r) return;
-            const key = r.opened + ':' + r.clicked, first = !(tr.dataset.log in seen);
-            if (!first && seen[tr.dataset.log] !== key) { tr.classList.remove('flash'); void tr.offsetWidth; tr.classList.add('flash'); }
-            seen[tr.dataset.log] = key;
-            tr.querySelector('.c-open').innerHTML = r.opened
-                ? `<span class="ui-pill violet">👁 ${r.opened}×</span><div class="ui-muted" style="margin-top:3px;">${r.opened_at ? fmtAgo(r.opened_at) : ''}</div>`
-                : (r.status === 'sent' ? '<span class="ui-muted">Not yet</span>' : '<span class="ui-muted">—</span>');
-            tr.querySelector('.c-click').innerHTML = r.clicked ? `<span class="ui-pill blue">🔗 ${r.clicked}×</span>` : '<span class="ui-muted">—</span>';
-        });
-    }
-    tick(); setInterval(tick, 10000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
-})();
-</script>
-{% endblock %}
+{% block title %}Email History — LeadHunt{% endblock %}
+{% block heading %}<span class="ui-h-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Zm2.3-.2 6.7 5.2 6.7-5.2Z"/></svg></span>Email History{% endblock %}
+{% block subheading %}Every email sent, and who opened or clicked it{% endblock %}
 {% block content %}
 {% include 'scraper/_ui.html' %}
+<style>
+    .viz-root { --s-sent:#6366f1; --s-open:#10b981; --s-click:#3b82f6; --s-fail:#f43f5e; }
+    .eh-top { display:flex; align-items:center; gap:10px; justify-content:flex-end; margin:-6px 0 16px; flex-wrap:wrap; }
+    .eh-range > button { display:inline-flex; align-items:center; gap:10px; height:44px; padding:0 14px; border-radius:12px; border:1px solid var(--border);
+                         background:var(--card); font:inherit; cursor:pointer; color:var(--text); text-align:left; }
+    .eh-range > button svg { width:18px; height:18px; color:var(--primary); }
+    .eh-range b { display:block; font-size:13.5px; }
+    .eh-range small { display:block; font-size:11.5px; color:var(--text-muted); }
+    .eh-range .ui-menu { width:290px; }
+    .eh-custom { display:flex; gap:6px; padding:8px 6px 4px; border-top:1px solid var(--border); margin-top:4px; flex-wrap:wrap; }
+    .eh-custom input { height:34px; font-size:12.5px; flex:1; min-width:110px; }
 
-<div class="ui-stats">
-    <div class="ui-stat"><span class="ic violet"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.6 10.3 20.4 3.1c.8-.3 1.6.5 1.3 1.3l-7.2 17.8c-.3.8-1.5.8-1.8 0l-2.6-6.5a1 1 0 0 0-.5-.5l-6.5-2.6c-.8-.3-.8-1.5 0-1.8Z"/></svg></span>
-        <div><div class="v">{{ stats.sent }}</div><div class="l">Delivered</div></div></div>
-    <div class="ui-stat"><span class="ic green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></span>
-        <div><div class="v">{{ stats.open_rate }}%</div><div class="l">Opened · {{ stats.opened }} email{{ stats.opened|pluralize }}</div></div></div>
-    <div class="ui-stat"><span class="ic blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span>
-        <div><div class="v">{{ stats.click_rate }}%</div><div class="l">Clicked · {{ stats.clicked }} email{{ stats.clicked|pluralize }}</div></div></div>
-    <div class="ui-stat"><span class="ic rose"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg></span>
-        <div><div class="v">{{ stats.failed }}</div><div class="l">Failed</div></div></div>
+    .eh-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-bottom:16px; }
+    @media (max-width:1180px) { .eh-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    .eh-kpi { position:relative; display:flex; align-items:center; gap:14px; padding:16px 16px 18px; border-radius:16px; border:1px solid var(--border); overflow:hidden; background:var(--card);
+              box-shadow:0 1px 2px rgba(15,23,42,.04), 0 6px 20px rgba(15,23,42,.04); min-height:96px; }
+    .eh-kpi.k1 { background:linear-gradient(135deg, rgba(99,102,241,.08), var(--card) 65%); }
+    .eh-kpi.k2 { background:linear-gradient(135deg, rgba(16,185,129,.09), var(--card) 65%); }
+    .eh-kpi.k3 { background:linear-gradient(135deg, rgba(59,130,246,.08), var(--card) 65%); }
+    .eh-kpi.k4 { background:linear-gradient(135deg, rgba(244,63,94,.08), var(--card) 65%); }
+    .eh-kpi .ic { width:48px; height:48px; border-radius:50%; display:grid; place-items:center; flex:none; }
+    .eh-kpi .ic svg { width:22px; height:22px; }
+    .eh-kpi .v { font-size:25px; font-weight:800; letter-spacing:-.5px; color:var(--text); line-height:1.1; font-variant-numeric:tabular-nums; }
+    .eh-kpi .l { font-size:12.5px; color:var(--text-muted); margin-top:2px; }
+    .eh-chg { position:absolute; top:12px; right:12px; font-size:11.5px; font-weight:700; padding:2px 8px; border-radius:999px; }
+    .eh-chg.good { background:#dcfce7; color:#15803d; } .eh-chg.bad { background:#ffe4e6; color:#be123c; } .eh-chg.flat { background:var(--code-bg); color:var(--text-muted); }
+    .eh-spark { position:absolute; right:10px; bottom:10px; width:42%; height:36px; }
+
+    .eh-bar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+    .eh-bar .ui-seg { flex-wrap:wrap; }
+    .eh-adv-btn { margin-left:auto; }
+    .eh-adv { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px; padding:14px; border-radius:12px; background:var(--code-bg); margin-bottom:14px; }
+    .eh-adv[hidden] { display:none; }
+    @media (max-width:1180px) { .eh-adv { grid-template-columns:1fr 1fr; } }
+    .eh-adv label { display:flex; flex-direction:column; gap:4px; min-width:0; }
+    .eh-adv label > span { font-size:11.5px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:.3px; }
+    .eh-adv .ui-select, .eh-adv .ui-input { height:38px; font-size:13px; }
+    .eh-adv .wide { grid-column:span 3; }
+    .eh-adv .acts { grid-column:span 2; display:flex; gap:8px; align-items:flex-end; justify-content:flex-end; }
+    @media (max-width:1180px) { .eh-adv .wide, .eh-adv .acts { grid-column:1/-1; } }
+
+    .eh-table td { padding:10px 14px; }
+    .eh-av { width:34px; height:34px; border-radius:50%; display:grid; place-items:center; font-weight:800; font-size:13px; color:#fff; flex:none; }
+    .eh-who { display:flex; align-items:center; gap:10px; min-width:0; }
+    .st { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px; white-space:nowrap; }
+    .st::before { content:''; width:6px; height:6px; border-radius:50%; background:currentColor; }
+    .st.delivered { background:#dcfce7; color:#15803d; } .st.opened { background:#ede9fe; color:#6d28d9; }
+    .st.clicked { background:#dbeafe; color:#1d4ed8; } .st.failed, .st.bounced { background:#ffe4e6; color:#be123c; } .st.sending { background:#fef3c7; color:#b45309; }
+    :root[data-theme="dark"] .st.delivered { background:#064e3b; color:#6ee7b7; } :root[data-theme="dark"] .st.opened { background:#2e1065; color:#c4b5fd; }
+    :root[data-theme="dark"] .st.clicked { background:#1e3a5f; color:#93c5fd; } :root[data-theme="dark"] .st.failed { background:#4c1515; color:#fca5a5; }
+    .eh-n { display:inline-flex; align-items:center; gap:5px; font-weight:700; font-size:13px; color:var(--text); }
+    .eh-n svg { width:15px; height:15px; }
+    .eh-n.zero { color:var(--text-muted); font-weight:500; }
+    .live { display:inline-flex; align-items:center; gap:6px; font-size:11.5px; font-weight:700; color:#059669; padding:3px 9px; border-radius:999px; background:rgba(16,185,129,.1); }
+    .live i { width:7px; height:7px; border-radius:50%; background:#10b981; animation:livePulse 2s infinite; }
+    @keyframes livePulse { 0% { box-shadow:0 0 0 0 rgba(16,185,129,.55); } 70% { box-shadow:0 0 0 7px rgba(16,185,129,0); } 100% { box-shadow:0 0 0 0 rgba(16,185,129,0); } }
+    @media (prefers-reduced-motion: reduce) { .live i { animation:none; } }
+    tr.flash td { animation:rowFlash 2.4s ease-out; }
+    @keyframes rowFlash { 0% { background:rgba(16,185,129,.18); } 100% { background:transparent; } }
+</style>
+
+<div class="viz-root">
+<form method="get" id="ehForm">
+<input type="hidden" name="status" value="{{ f.status }}">
+<input type="hidden" name="per_page" value="{{ per_page }}">
+
+<div class="eh-top">
+    <span class="live" title="Opens and clicks update every 10 seconds"><i></i>Live</span>
+    <div class="eh-range ui-menu-wrap">
+        <button type="button" data-menu="rangeMenu" aria-haspopup="menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+            <div><b>{{ range_label }}</b><small>{% if date_from %}{{ date_from }} → {{ date_to }}{% else %}since the first email{% endif %}</small></div>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;color:var(--text-muted);"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="ui-menu" id="rangeMenu" hidden>
+            {% for k, label in ranges %}{% if k != 'custom' %}<button type="submit" name="range" value="{{ k }}">{% if k == range_key %}✓ {% endif %}{{ label }}</button>{% endif %}{% endfor %}
+            <div class="eh-custom">
+                <input class="ui-input" type="date" name="from" value="{{ date_from }}" aria-label="From">
+                <input class="ui-input" type="date" name="to" value="{{ date_to }}" aria-label="To">
+                <button type="submit" name="range" value="custom" class="ui-btn primary sm" style="width:100%;">Apply custom range</button>
+            </div>
+        </div>
+    </div>
+    <input type="hidden" name="range" value="{{ range_key }}" id="keepRange">
+    <a class="ui-btn primary" href="{% url 'email_history_export' %}?{{ qs }}" style="height:44px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Export Report</a>
+</div>
+
+<div class="eh-kpis">
+    {% with d=delta %}
+    <div class="eh-kpi k1"><span class="ic" style="background:rgba(99,102,241,.14);color:var(--s-sent);"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.6 10.3 20.4 3.1c.8-.3 1.6.5 1.3 1.3l-7.2 17.8c-.3.8-1.5.8-1.8 0l-2.6-6.5a1 1 0 0 0-.5-.5l-6.5-2.6c-.8-.3-.8-1.5 0-1.8Z"/></svg></span>
+        <div><div class="v">{{ cur.sent }}</div><div class="l">Delivered</div></div>
+        {% if d.sent is None %}<span class="eh-chg flat" title="No earlier period to compare">—</span>{% elif d.sent >= 0 %}<span class="eh-chg good">↑ {{ d.sent }}%</span>{% else %}<span class="eh-chg bad">↓ {{ d.sent|stringformat:'d'|cut:'-' }}%</span>{% endif %}
+        <svg class="eh-spark" data-spark="sent" data-color="--s-sent" aria-hidden="true"></svg></div>
+    <div class="eh-kpi k2"><span class="ic" style="background:rgba(16,185,129,.14);color:var(--s-open);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></span>
+        <div><div class="v">{{ cur.open_rate }}%</div><div class="l">Opened · {{ cur.opened }}</div></div>
+        {% if d.open_rate is None %}<span class="eh-chg flat">—</span>{% elif d.open_rate >= 0 %}<span class="eh-chg good">↑ {{ d.open_rate }}%</span>{% else %}<span class="eh-chg bad">↓ {{ d.open_rate|stringformat:'d'|cut:'-' }}%</span>{% endif %}
+        <svg class="eh-spark" data-spark="opened" data-color="--s-open" aria-hidden="true"></svg></div>
+    <div class="eh-kpi k3"><span class="ic" style="background:rgba(59,130,246,.14);color:var(--s-click);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span>
+        <div><div class="v">{{ cur.click_rate }}%</div><div class="l">Clicked · {{ cur.clicked }}</div></div>
+        {% if d.click_rate is None %}<span class="eh-chg flat">—</span>{% elif d.click_rate >= 0 %}<span class="eh-chg good">↑ {{ d.click_rate }}%</span>{% else %}<span class="eh-chg bad">↓ {{ d.click_rate|stringformat:'d'|cut:'-' }}%</span>{% endif %}
+        <svg class="eh-spark" data-spark="clicked" data-color="--s-click" aria-hidden="true"></svg></div>
+    <div class="eh-kpi k4"><span class="ic" style="background:rgba(244,63,94,.12);color:var(--s-fail);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg></span>
+        <div><div class="v">{{ cur.fail_rate }}%</div><div class="l">Failed · {{ cur.failed }}</div></div>
+        {% if d.fail_rate is None %}<span class="eh-chg flat">—</span>{% elif d.fail_rate > 0 %}<span class="eh-chg bad">↑ {{ d.fail_rate }}%</span>{% else %}<span class="eh-chg good">↓ {{ d.fail_rate|stringformat:'d'|cut:'-' }}%</span>{% endif %}
+        <svg class="eh-spark" data-spark="failed" data-color="--s-fail" aria-hidden="true"></svg></div>
+    {% endwith %}
 </div>
 
 <section class="ui-card">
-    <div class="ui-card-head">
-        <h2><span class="ui-tile"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Zm2.3-.2 6.7 5.2 6.7-5.2Z"/></svg></span>Sent Emails <span class="ui-count">{{ page.paginator.count }}</span>
-            <span class="live" id="liveTag" title="Opens and clicks update every 10 seconds"><i></i>Live</span></h2>
-        <form method="get" class="tools" style="margin:0;">
-            {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
-            <div class="ui-search" style="width:280px;">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                <input class="ui-input" type="search" name="q" value="{{ q }}" placeholder="Search email or subject…" aria-label="Search">
-            </div>
-            <button class="ui-btn soft">Search</button>
-            {% if q or status %}<a href="{% url 'email_history' %}" class="ui-btn">Reset</a>{% endif %}
-        </form>
-    </div>
-
     {% if campaign %}
     <div class="ui-codes" style="margin-bottom:12px;justify-content:space-between;">
         <span>📣 Campaign: <b>{{ campaign.name }}</b> <span class="ui-muted" style="font-weight:500;">· {{ campaign.audience }} · {{ campaign.total }} recipients · {{ campaign.get_status_display }}</span></span>
         <a href="{% url 'email_history' %}" class="ui-btn sm">Show all emails</a>
     </div>
     {% endif %}
-    <nav class="ui-seg ui-tabs" aria-label="Filter by result" style="margin-bottom:14px;">
-        <a href="?{{ tab_qs }}" class="{% if not status %}on{% endif %}">All <span class="n">{{ stats.all }}</span></a>
-        <a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}status=sent" class="{% if status == 'sent' %}on{% endif %}">Delivered <span class="n">{{ stats.sent }}</span></a>
-        <a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}status=opened" class="{% if status == 'opened' %}on{% endif %}">Opened <span class="n">{{ stats.opened }}</span></a>
-        <a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}status=clicked" class="{% if status == 'clicked' %}on{% endif %}">Clicked <span class="n">{{ stats.clicked }}</span></a>
-        <a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}status=failed" class="{% if status == 'failed' %}on{% endif %}">Failed <span class="n">{{ stats.failed }}</span></a>
-        {% if stats.tests %}<a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}status=tests" class="{% if status == 'tests' %}on{% endif %}">Tests <span class="n">{{ stats.tests }}</span></a>{% endif %}
-        {% if stats.queued %}<a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}status=queued" class="{% if status == 'queued' %}on{% endif %}">Sending <span class="n">{{ stats.queued }}</span></a>{% endif %}
-    </nav>
+
+    <div class="eh-bar">
+        <nav class="ui-seg" aria-label="Filter by result">
+            {% for k, label, n in tabs %}<a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}status={{ k }}" class="{% if f.status == k %}on{% endif %}">{{ label }} <span class="n">{{ n }}</span></a>{% endfor %}
+        </nav>
+        <button type="button" class="ui-btn eh-adv-btn" id="advBtn" aria-expanded="{% if advanced %}true{% else %}false{% endif %}" aria-controls="advBox">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Advanced Filters
+        </button>
+    </div>
+
+    <div class="eh-adv" id="advBox" {% if not advanced %}hidden{% endif %}>
+        <label><span>Campaign</span><select class="ui-select" name="campaign">
+            <option value="">All campaigns</option>
+            {% for c in campaigns %}<option value="{{ c.id }}" {% if f.campaign == c.id|stringformat:'d' %}selected{% endif %}>{{ c.name|truncatechars:40 }}</option>{% endfor %}
+        </select></label>
+        <label><span>Template</span><select class="ui-select" name="template">
+            <option value="">All templates</option>
+            {% for t in templates %}<option value="{{ t.id }}" {% if f.template == t.id|stringformat:'d' %}selected{% endif %}>{{ t.name|truncatechars:40 }}</option>{% endfor %}
+        </select></label>
+        <label><span>Recipient type</span><select class="ui-select" name="kind">
+            <option value="real" {% if f.kind == 'real' %}selected{% endif %}>Campaign recipients</option>
+            <option value="tests" {% if f.kind == 'tests' %}selected{% endif %}>Test sends ({{ tests_count }})</option>
+            <option value="all" {% if f.kind == 'all' %}selected{% endif %}>Everyone</option>
+        </select></label>
+        <label><span>Sort by</span><select class="ui-select" name="sort">
+            {% for k, label in sorts %}<option value="{{ k }}" {% if f.sort == k %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select></label>
+        <label><span>Status</span><select class="ui-select" onchange="document.querySelector('#ehForm [name=status]').value=this.value">
+            {% for k, label, n in tabs %}<option value="{{ k }}" {% if f.status == k %}selected{% endif %}>{{ label }} ({{ n }})</option>{% endfor %}
+        </select></label>
+        <label class="wide"><span>Search</span>
+            <div class="ui-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input class="ui-input" type="search" name="q" value="{{ f.q }}" placeholder="Search email, name or subject…"></div></label>
+        <div class="acts">
+            <a href="{% url 'email_history' %}" class="ui-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Reset Filters</a>
+            <button type="submit" class="ui-btn primary"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h15a1.5 1.5 0 0 1 1.1 2.5L15 11.6V19a1 1 0 0 1-1.5.9l-3-1.8a1 1 0 0 1-.5-.9v-5.6L3.4 5.5A1.5 1.5 0 0 1 3 4.5Z"/></svg>Apply Filters</button>
+        </div>
+    </div>
 
     {% if page.object_list %}
     <div class="ui-table-wrap">
-    <table class="ui-table" style="table-layout:fixed;">
-        <colgroup><col style="width:24%"><col><col style="width:120px"><col style="width:120px"><col style="width:100px"><col style="width:130px"><col style="width:84px"></colgroup>
-        <thead>
-            <tr><th>Recipient</th><th>Subject</th><th>Status</th><th title="Counted when the recipient's mail app loads images">Opened</th><th>Clicked</th><th>Sent</th><th></th></tr>
-        </thead>
+    <table class="ui-table eh-table" style="table-layout:fixed;">
+        <colgroup><col style="width:17%"><col style="width:17%"><col><col style="width:10%"><col style="width:9%"><col style="width:7%"><col style="width:10%"><col style="width:124px"></colgroup>
+        <thead><tr><th>Recipient</th><th>Email</th><th>Subject</th><th>Status</th><th title="Counted when the recipient's mail app loads images">Opened</th><th>Clicked</th><th>Sent (IST)</th><th style="text-align:right;">Actions</th></tr></thead>
         <tbody>
         {% for log in page.object_list %}
-            <tr data-log="{{ log.id }}" data-sent="{% if log.status == 'sent' %}1{% endif %}">
-                <td style="min-width:0;">
-                    <div class="ui-strong ui-trunc" title="{{ log.to_name|default:log.to_email }}">{% if log.is_test %}<span class="ui-pill violet" style="margin-right:5px;">Test</span>{% endif %}{% if log.is_test %}{{ log.to_email }}{% else %}{{ log.to_name|default:log.to_email }}{% endif %}</div>
-                    <div class="ui-muted ui-trunc">{{ log.to_email }}</div>
+            <tr data-log="{{ log.id }}">
+                <td style="min-width:0;"><div class="eh-who">
+                    <span class="eh-av" style="background:hsl({% widthratio log.id 1 47 %},62%,52%);">{{ log.display_name|first|upper }}</span>
+                    <div style="min-width:0;"><div class="ui-strong ui-trunc" title="{{ log.to_name|default:log.to_email }}">{{ log.display_name }}</div>
+                    {% if log.is_test %}<span class="ui-pill violet" style="font-size:10.5px;padding:1px 7px;">Test</span>{% elif log.campaign %}<div class="ui-muted ui-trunc" title="{{ log.campaign.name }}">{{ log.campaign.name }}</div>{% endif %}</div>
+                </div></td>
+                <td class="ui-muted ui-trunc" title="{{ log.to_email }}">{{ log.to_email }}</td>
+                <td style="min-width:0;"><div class="ui-trunc" title="{{ log.subject }}">{{ log.subject|default:"—" }}</div><div class="ui-muted ui-trunc">{{ log.template.name|default:"Custom message" }}</div></td>
+                <td class="c-state"><span class="st {{ log.state }}" {% if log.error_message %}title="{{ log.error_message }}"{% endif %}>{{ log.state|capfirst }}</span></td>
+                <td class="c-open">{% if log.opened_count %}<span class="eh-n" style="color:#059669;">👁 {{ log.opened_count }}×</span><div class="ui-muted" data-ago="{{ log.last_opened_at|default:log.opened_at|date:'c' }}"></div>{% elif log.status == 'sent' %}<span class="eh-n zero">Not yet</span>{% else %}<span class="eh-n zero">—</span>{% endif %}</td>
+                <td class="c-click">{% if log.clicked_count %}<span class="eh-n" style="color:#2563eb;">🔗 {{ log.clicked_count }}×</span>{% else %}<span class="eh-n zero">—</span>{% endif %}</td>
+                <td><div class="ui-strong" style="font-size:13px;">{{ log.sent_at|default:log.created_at|date:'d M Y' }}</div><div class="ui-muted">{{ log.sent_at|default:log.created_at|date:'h:i A' }}</div></td>
+                <td style="text-align:right;white-space:nowrap;">
+                    <a href="{% url 'email_log_detail' log.id %}" class="ui-btn soft sm">View</a>
+                    <div class="ui-menu-wrap">
+                        <button type="button" class="ui-btn icon sm" style="border:0;background:none;" data-menu="lm{{ log.id }}" aria-label="More actions"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
+                        <div class="ui-menu" id="lm{{ log.id }}" hidden>
+                            <a href="{% url 'email_log_detail' log.id %}">View details &amp; timeline</a>
+                            {% if log.place_id %}<a href="{% url 'lead_detail' log.place_id %}">Open the lead</a>
+                            <a href="{% url 'compose' %}?place={{ log.place_id }}">Send another email</a>{% endif %}
+                            {% if log.campaign_id %}<a href="?campaign={{ log.campaign_id }}&range=all">All emails in this campaign</a>{% endif %}
+                            <button type="button" onclick="navigator.clipboard.writeText('{{ log.to_email|escapejs }}');this.textContent='Copied!'">Copy email address</button>
+                        </div>
+                    </div>
                 </td>
-                <td style="min-width:0;">
-                    <div class="ui-trunc" title="{{ log.subject }}">{{ log.subject|default:"—" }}</div>
-                    <div class="ui-muted ui-trunc">{{ log.template.name|default:"Custom message" }}{% if log.account %} · from {{ log.account.email }}{% endif %}</div>
-                </td>
-                <td>
-                    {% if log.bounced %}<span class="ui-pill red dot" title="{{ log.bounce_reason }}">Bounced</span>
-                    {% elif log.status == 'sent' %}<span class="ui-pill green dot">Delivered</span>
-                    {% elif log.status == 'failed' %}<span class="ui-pill red dot" title="{{ log.error_message }}">Failed</span>
-                    {% else %}<span class="ui-pill amber dot">Sending</span>{% endif %}
-                </td>
-                <td class="c-open">
-                    {% if log.opened_count %}<span class="ui-pill violet" title="First opened {{ log.opened_at|date:'d M, H:i' }}">👁 {{ log.opened_count }}×</span>
-                    <div class="ui-muted" style="margin-top:3px;" data-ago="{{ log.last_opened_at|default:log.opened_at|date:'c' }}"></div>
-                    {% elif log.status == 'sent' %}<span class="ui-muted">Not yet</span>{% else %}<span class="ui-muted">—</span>{% endif %}
-                </td>
-                <td class="c-click">{% if log.clicked_count %}<span class="ui-pill blue">🔗 {{ log.clicked_count }}×</span>{% else %}<span class="ui-muted">—</span>{% endif %}</td>
-                <td><span class="ui-time" title="{{ log.sent_at|default:log.created_at|date:'d M Y, H:i' }} IST"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span data-ago="{{ log.sent_at|default:log.created_at|date:'c' }}">{{ log.created_at|date:'d M, H:i' }}</span></span></td>
-                <td><a href="{% url 'email_log_detail' log.id %}" class="ui-btn soft sm">View</a></td>
             </tr>
         {% endfor %}
         </tbody>
@@ -154,46 +200,72 @@
         {% if page.has_other_pages %}
         <nav class="ui-pager" aria-label="Pages">
             <a href="?{% if qs %}{{ qs }}&{% endif %}page={% if page.has_previous %}{{ page.previous_page_number }}{% else %}1{% endif %}" class="{% if not page.has_previous %}off{% endif %}" aria-label="Previous page">‹</a>
-            {% if page_window.0 > 1 %}<span class="gap">…</span>{% endif %}
+            {% if page_window.0 > 1 %}<a href="?{% if qs %}{{ qs }}&{% endif %}page=1">1</a>{% if page_window.0 > 2 %}<span class="gap">…</span>{% endif %}{% endif %}
             {% for n in page_window %}{% if n == page.number %}<span class="cur">{{ n }}</span>{% else %}<a href="?{% if qs %}{{ qs }}&{% endif %}page={{ n }}">{{ n }}</a>{% endif %}{% endfor %}
-            {% if page.number|add:2 < page.paginator.num_pages %}<span class="gap">…</span>{% endif %}
+            {% with last=page.paginator.num_pages %}{% if page.number|add:2 < last %}{% if page.number|add:3 < last %}<span class="gap">…</span>{% endif %}<a href="?{% if qs %}{{ qs }}&{% endif %}page={{ last }}">{{ last }}</a>{% endif %}{% endwith %}
             <a href="?{% if qs %}{{ qs }}&{% endif %}page={% if page.has_next %}{{ page.next_page_number }}{% else %}{{ page.number }}{% endif %}" class="{% if not page.has_next %}off{% endif %}" aria-label="Next page">›</a>
         </nav>
         {% endif %}
+        <label class="ui-perpage">Rows
+            <select class="ui-select" onchange="const f=document.getElementById('ehForm'); f.per_page.value=this.value; f.submit();">
+                <option value="10" {% if per_page == 10 %}selected{% endif %}>10</option><option value="25" {% if per_page == 25 %}selected{% endif %}>25</option>
+                <option value="50" {% if per_page == 50 %}selected{% endif %}>50</option><option value="100" {% if per_page == 100 %}selected{% endif %}>100</option>
+            </select>
+        </label>
     </div>
     {% else %}
     <div class="ui-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
-        <b>{% if q or status %}No emails match{% else %}No emails sent yet{% endif %}</b>
-        {% if not q and not status %}<a href="{% url 'compose_bulk' %}" style="color:var(--primary);font-weight:600;">Send your first campaign</a>{% endif %}</div>
+        <b>No emails match these filters</b>Try a longer date range{% if f.kind == 'real' and tests_count %}, or open <a href="?kind=tests&range=all" style="color:var(--primary);font-weight:600;">your test sends</a>{% endif %}.</div>
     {% endif %}
 </section>
-<style>
-    .live { display:inline-flex; align-items:center; gap:6px; font-size:11.5px; font-weight:700; color:#059669; padding:3px 9px; border-radius:999px; background:rgba(16,185,129,.1); }
-    .live i { width:7px; height:7px; border-radius:50%; background:#10b981; box-shadow:0 0 0 0 rgba(16,185,129,.6); animation:livePulse 2s infinite; }
-    @keyframes livePulse { 0% { box-shadow:0 0 0 0 rgba(16,185,129,.55); } 70% { box-shadow:0 0 0 7px rgba(16,185,129,0); } 100% { box-shadow:0 0 0 0 rgba(16,185,129,0); } }
-    @media (prefers-reduced-motion: reduce) { .live i { animation:none; } }
-    tr.flash td { animation:rowFlash 2.4s ease-out; }
-    @keyframes rowFlash { 0% { background:rgba(16,185,129,.18); } 100% { background:transparent; } }
-</style>
+</form>
+</div>
+
+{{ spark|json_script:"ehSpark" }}
 <script>
 (() => {
+    /* The range menu submits its own "range"; the hidden copy keeps the range for every other submit. */
+    document.querySelectorAll('#rangeMenu [name=range]').forEach(b => b.addEventListener('click', () => { document.getElementById('keepRange').disabled = true; }));
+    const advBtn = document.getElementById('advBtn'), advBox = document.getElementById('advBox');
+    advBtn.onclick = () => { advBox.hidden = !advBox.hidden; advBtn.setAttribute('aria-expanded', !advBox.hidden); };
+
+    /* Sparklines */
+    const spark = JSON.parse(document.getElementById('ehSpark').textContent), NS = 'http://www.w3.org/2000/svg';
+    const root = document.querySelector('.viz-root'), css = v => getComputedStyle(root).getPropertyValue(v).trim();
+    document.querySelectorAll('[data-spark]').forEach(svg => {
+        const data = spark[svg.dataset.spark] || [], color = css(svg.dataset.color);
+        const w = svg.clientWidth || 140, h = svg.clientHeight || 36; svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        if (data.length < 2) return;
+        const max = Math.max(...data, 1), pts = data.map((v, i) => [i * (w - 4) / (data.length - 1) + 2, h - 3 - v / max * (h - 8)]);
+        const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+        const mk = (t, a, parent) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); (parent || svg).appendChild(e); return e; };
+        const id = 'g' + svg.dataset.spark, g = mk('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 }, mk('defs', {}));
+        mk('stop', { offset: 0, 'stop-color': color, 'stop-opacity': .25 }, g); mk('stop', { offset: 1, 'stop-color': color, 'stop-opacity': 0 }, g);
+        mk('path', { d: d + ` L${pts.at(-1)[0]} ${h} L${pts[0][0]} ${h} Z`, fill: `url(#${id})` });
+        mk('path', { d, fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
+    });
+
+    /* Live opens and clicks */
     const rows = [...document.querySelectorAll('tr[data-log]')];
     if (!rows.length) return;
-    const ids = rows.map(r => r.dataset.log).join(',');
-    const seen = {};
-    const fmtAgo = iso => { const s = (Date.now() - new Date(iso)) / 1000; return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : Math.round(s / 3600) + ' h ago'; };
+    const ids = rows.map(r => r.dataset.log).join(','), seen = {};
+    const ago = iso => { const s = (Date.now() - new Date(iso)) / 1000; return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' d ago'; };
     async function tick() {
         if (document.hidden) return;
         let d; try { d = await (await fetch("{% url 'email_history_live' %}?ids=" + ids)).json(); } catch (_) { return; }
         rows.forEach(tr => {
             const r = d.rows[tr.dataset.log]; if (!r) return;
-            const key = r.opened + ':' + r.clicked, first = !(tr.dataset.log in seen);
-            if (!first && seen[tr.dataset.log] !== key) { tr.classList.remove('flash'); void tr.offsetWidth; tr.classList.add('flash'); }
+            const key = r.opened + ':' + r.clicked;
+            if (tr.dataset.log in seen && seen[tr.dataset.log] !== key) { tr.classList.remove('flash'); void tr.offsetWidth; tr.classList.add('flash'); }
             seen[tr.dataset.log] = key;
-            tr.querySelector('.c-open').innerHTML = r.opened
-                ? `<span class="ui-pill violet">👁 ${r.opened}×</span><div class="ui-muted" style="margin-top:3px;">${r.opened_at ? fmtAgo(r.opened_at) : ''}</div>`
-                : (r.status === 'sent' ? '<span class="ui-muted">Not yet</span>' : '<span class="ui-muted">—</span>');
-            tr.querySelector('.c-click').innerHTML = r.clicked ? `<span class="ui-pill blue">🔗 ${r.clicked}×</span>` : '<span class="ui-muted">—</span>';
+            tr.querySelector('.c-open').innerHTML = r.opened ? `<span class="eh-n" style="color:#059669;">👁 ${r.opened}×</span><div class="ui-muted">${r.opened_at ? ago(r.opened_at) : ''}</div>`
+                : `<span class="eh-n zero">${r.status === 'sent' ? 'Not yet' : '—'}</span>`;
+            tr.querySelector('.c-click').innerHTML = r.clicked ? `<span class="eh-n" style="color:#2563eb;">🔗 ${r.clicked}×</span>` : '<span class="eh-n zero">—</span>';
+            const st = tr.querySelector('.c-state .st');
+            if (st && r.status === 'sent' && !st.classList.contains('bounced')) {
+                const s = r.clicked ? 'clicked' : r.opened ? 'opened' : 'delivered';
+                st.className = 'st ' + s; st.textContent = s[0].toUpperCase() + s.slice(1);
+            }
         });
     }
     tick(); setInterval(tick, 10000);

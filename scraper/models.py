@@ -216,8 +216,13 @@ class Place(models.Model):
         digits = ''.join(c for c in self.phone if c.isdigit())
         if not digits:
             return ''
+        # Indian numbers come as 98765 43210, 098765 43210 or +91 98765 43210; wa.me needs 919876543210.
+        if len(digits) == 11 and digits.startswith('0'):
+            digits = digits[1:]
         if len(digits) == 10:
             digits = '91' + digits
+        if len(digits) < 11:
+            return ''                      # a landline fragment or junk — no WhatsApp
         from urllib.parse import quote
         return f"https://wa.me/{digits}?text={quote(message)}"
 

@@ -74,6 +74,49 @@
 
 @media (max-width:640px) { .sp { width:100%; max-width:100%; } }
 .sp-touch .acts button:hover { border-color:var(--primary,#4f46e5); color:var(--primary,#4f46e5); }
+/* ── Lead panel v2 ── */
+.sp2 { width:560px; background:var(--bg); }
+.sp2-head { position:relative; display:flex; gap:14px; align-items:flex-start; padding:20px 22px 18px; color:#fff;
+            background:radial-gradient(120% 140% at 100% 0%, #a78bfa 0%, transparent 55%), linear-gradient(120deg,#5b3df5,#7c3aed); }
+.sp2-av { width:52px; height:52px; border-radius:14px; display:grid; place-items:center; font-size:22px; font-weight:800; flex:none; background:rgba(255,255,255,.2); }
+.sp2-head h3 { margin:0; font-size:18px; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sp2-head .sub { font-size:12.5px; opacity:.88; margin-top:2px; }
+.sp2-meta { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
+.sp2-meta .m { font-size:11.5px; font-weight:700; padding:3px 9px; border-radius:999px; background:rgba(255,255,255,.18); color:#fff; text-decoration:none; }
+.sp2-meta .m.score { background:#22c55e; }
+.sp2-meta .m.link:hover { background:rgba(255,255,255,.3); }
+.sp2-x { position:absolute; top:14px; right:14px; width:34px; height:34px; border-radius:10px; border:0; background:rgba(255,255,255,.16); color:#fff; font-size:20px; cursor:pointer; }
+.sp2-x:hover { background:rgba(255,255,255,.28); }
+.sp2 .sp-body { padding:16px; display:flex; flex-direction:column; gap:12px; }
+.sp2-sec { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:14px; }
+.sp2-sec h4 { display:flex; align-items:center; gap:8px; margin:0 0 10px; font-size:13.5px; font-weight:800; color:var(--text); text-transform:none; letter-spacing:0; }
+.sp2-sec h4 span { width:22px; height:22px; border-radius:50%; display:grid; place-items:center; font-size:11px; color:#fff; background:var(--primary); flex:none; }
+.sp2-sec h4 em { font-style:normal; font-weight:600; color:var(--text-muted); }
+.sp2-nets { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+.sp2-net { display:grid; place-items:center; height:38px; border-radius:10px; font-size:12.5px; font-weight:700; text-decoration:none; color:#fff; background:var(--c); }
+.sp2-net:hover { filter:brightness(1.08); }
+.sp2-net.off { background:var(--code-bg); color:var(--text-muted); opacity:.6; }
+.sp2-netpick { display:flex; gap:6px; flex-wrap:wrap; }
+.sp2-netpick button { border:1.5px solid var(--border); background:var(--card); color:var(--text); font:inherit; font-size:12.5px; font-weight:700; padding:5px 12px; border-radius:999px; cursor:pointer; }
+.sp2-netpick button.on { border-color:var(--c); background:var(--c); color:#fff; }
+.sp2 textarea { min-height:130px; background:var(--input-bg); color:var(--text); }
+.sp2-count { font-size:11.5px; color:var(--text-muted); text-align:right; margin-top:4px; min-height:14px; }
+.sp2-acts { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+.sp2-acts button { border:1.5px solid var(--border); background:var(--card); color:var(--text); font:inherit; font-size:12px; font-weight:600; padding:8px 6px; border-radius:10px; cursor:pointer; }
+.sp2-acts button.on { border-color:var(--primary); background:rgba(99,102,241,.10); color:var(--primary-dark); }
+.sp2-estats { display:flex; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap; }
+.sp2-estats div { padding:8px 12px; border-radius:10px; background:var(--code-bg); text-align:center; min-width:62px; }
+.sp2-estats b { display:block; font-size:18px; color:var(--text); }
+.sp2-estats span { font-size:11px; color:var(--text-muted); }
+.sp2-estats .ui-btn { margin-left:auto; }
+.sp2-mail { display:grid; grid-template-columns:1fr auto; gap:2px 10px; padding:9px 0; border-top:1px solid var(--border); text-decoration:none; }
+.sp2-mail .t { font-weight:600; font-size:13px; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sp2-mail .b { grid-column:1/-1; }
+.sp2-mail i { font-style:normal; font-size:11.5px; font-weight:700; padding:2px 8px; border-radius:999px; background:var(--code-bg); color:var(--text-muted); }
+.sp2-mail i.op { background:#ede9fe; color:#6d28d9; } .sp2-mail i.cl { background:#dbeafe; color:#1d4ed8; } .sp2-mail i.bad { background:#ffe4e6; color:#be123c; }
+.sp2-dot { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; font-size:13px; flex:none; background:color-mix(in srgb, var(--c) 14%, transparent); }
+.sp2 .sp-touch { background:var(--card); }
+@media (max-width:640px) { .sp2-nets { grid-template-columns:1fr 1fr; } .sp2-acts { grid-template-columns:1fr 1fr; } }
 </style>
 
 <div class="ui-stats">
@@ -247,50 +290,60 @@
 
 <!-- ══ Slide-over: work one lead ══ -->
 <div class="sp-back" id="spBack" hidden onclick="closePanel()"></div>
-<aside class="sp" id="spPanel" hidden aria-label="Lead outreach panel">
-    <div class="sp-head" style="position:relative;">
-        <button class="sp-x" type="button" onclick="closePanel()" aria-label="Close">&times;</button>
-        <h3 id="spName">—</h3>
-        <div class="sub" id="spSub"></div>
+<aside class="sp sp2" id="spPanel" hidden aria-label="Lead outreach panel">
+    <div class="sp2-head">
+        <span class="sp2-av" id="spAv">A</span>
+        <div style="min-width:0;flex:1;">
+            <h3 id="spName">—</h3>
+            <div class="sub" id="spSub"></div>
+            <div class="sp2-meta" id="spMeta"></div>
+        </div>
+        <button class="sp2-x" type="button" onclick="closePanel()" aria-label="Close">×</button>
     </div>
     <div class="sp-body">
-
-        <div class="sp-sec">
-            <h4>1 · Open their profile</h4>
-            <div class="sp-row" id="spProfiles"></div>
-            <div class="sp-hint">Opening a profile is logged automatically, once per day.</div>
+        <div class="sp2-sec">
+            <h4><span>1</span>Open their profile</h4>
+            <div class="sp2-nets" id="spProfiles"></div>
+            <p class="sp-hint">Opening a profile is logged automatically, once per day.</p>
         </div>
 
-        <div class="sp-sec">
-            <h4>2 · Write the message</h4>
-            <div class="sp-row" style="margin-bottom:8px;">
-                <select id="spTemplate" style="flex:1;min-width:180px;">
-                    <option value="">Start from a template…</option>
-                </select>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="copyMsg(this)">Copy</button>
+        <div class="sp2-sec">
+            <h4><span>2</span>Write the message</h4>
+            <div class="sp2-netpick" id="spNetPick" role="radiogroup" aria-label="Network"></div>
+            <div class="sp-row" style="margin:8px 0;">
+                <select id="spTemplate" class="ui-select" style="flex:1;min-width:160px;height:38px;font-size:13px;"><option value="">Start from a template…</option></select>
+                <button type="button" class="ui-btn soft sm" id="spAi" style="height:38px;">✨ Personalise with AI</button>
             </div>
-            <textarea id="spMessage" placeholder="Write or pick a template, then copy and paste it into the DM."></textarea>
-            <div class="sp-hint">Networks do not allow sending DMs from outside, so copy the text
-                and paste it into the chat you just opened.</div>
+            <textarea id="spMessage" placeholder="Pick a template or let AI write a personal message, then send it."></textarea>
+            <div class="sp2-count" id="spCount2"></div>
+            <div class="sp-row" style="margin-top:8px;">
+                <a class="ui-btn primary sm" id="spSendWa" target="_blank" rel="noopener" hidden>Open WhatsApp with this message ↗</a>
+                <button type="button" class="ui-btn primary sm" id="spCopyOpen" hidden>Copy &amp; open profile ↗</button>
+                <button type="button" class="ui-btn sm" onclick="copyMsg(this)">Copy</button>
+            </div>
+            <p class="sp-hint" id="spAiMsg"></p>
         </div>
 
-        <div class="sp-sec">
-            <h4>3 · Log what happened</h4>
-            <div class="sp-row" style="margin-bottom:8px;">
-                <select id="spPlatform" style="flex:1;min-width:130px;"></select>
-                <select id="spAction" style="flex:1;min-width:150px;"></select>
-            </div>
-            <input type="text" id="spNote" maxlength="300" placeholder="Note (optional) — what they said, what to do next">
+        <div class="sp2-sec">
+            <h4><span>3</span>Log what happened</h4>
+            <div class="sp2-acts" id="spActs"></div>
+            <input type="text" id="spNote" class="ui-input" maxlength="300" placeholder="Note (optional) — what they said, what to do next" style="margin-top:8px;">
             <div class="sp-row" style="margin-top:10px;">
-                <button type="button" class="btn btn-primary btn-sm" onclick="saveTouch(this)">Save</button>
+                <button type="button" class="ui-btn primary sm" onclick="saveTouch(this)">Save to timeline</button>
                 <span style="flex:1;"></span>
-                <label style="font-size:12px;color:var(--text-muted);">Stage</label>
-                <select id="spStatus" onchange="saveStatus(this)" style="min-width:130px;"></select>
+                <label class="ui-muted" for="spStatus" style="font-weight:600;">Stage</label>
+                <select id="spStatus" class="ui-select" onchange="saveStatus(this)" style="width:auto;height:34px;font-size:13px;"></select>
             </div>
         </div>
 
-        <div class="sp-sec">
-            <h4>History <span id="spCount" style="font-weight:600;"></span></h4>
+        <div class="sp2-sec">
+            <h4><span>✉</span>Email activity</h4>
+            <div class="sp2-estats" id="spEStats"></div>
+            <div id="spEmails"></div>
+        </div>
+
+        <div class="sp2-sec">
+            <h4><span>⏱</span>Timeline <em id="spCount"></em></h4>
             <div id="spTouches"></div>
         </div>
     </div>
@@ -328,187 +381,173 @@
 
 /* ── Slide-over panel ──────────────────────────────────────── */
 const CSRF = document.querySelector('[name=csrfmiddlewaretoken]').value;
-let current = null;
-
-const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g,
-    ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+let current = null, net = null;
+const NETS = { facebook: ['Facebook', '#1877f2'], instagram: ['Instagram', '#d62976'], linkedin: ['LinkedIn', '#0a66c2'], whatsapp: ['WhatsApp', '#25d366'] };
+const ACT_ICON = { visited: '👁', followed: '👍', connected: '🤝', messaged: '💬', replied: '✅', no_response: '⏳' };
+const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 
 function post(url, data) {
     const body = new FormData();
     Object.entries(data || {}).forEach(([k, v]) => body.append(k, v));
     body.append('csrfmiddlewaretoken', CSRF);
-    return fetch(url, { method: 'POST', body, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-        .then(r => r.json());
+    return fetch(url, { method: 'POST', body, headers: { 'X-Requested-With': 'XMLHttpRequest' } }).then(r => r.json());
 }
-
 function fill(sel, items, valueKey, labelKey, selected) {
     sel.innerHTML = '';
-    items.forEach(it => {
-        const o = document.createElement('option');
-        o.value = it[valueKey]; o.textContent = it[labelKey];
-        if (it[valueKey] === selected) o.selected = true;
-        sel.appendChild(o);
-    });
+    items.forEach(it => { const o = document.createElement('option'); o.value = it[valueKey]; o.textContent = it[labelKey];
+        if (it[valueKey] === selected) o.selected = true; sel.appendChild(o); });
+}
+function waLink() {
+    const p = current && current.profiles.find(x => x.key === 'whatsapp');
+    if (!p || !/^https:\/\/wa\.me\//.test(p.url)) return '';
+    const text = document.getElementById('spMessage').value.trim();
+    return p.url.split('?')[0] + (text ? '?text=' + encodeURIComponent(text) : '');
+}
+function syncSendButtons() {
+    const wa = document.getElementById('spSendWa'), co = document.getElementById('spCopyOpen');
+    const msg = document.getElementById('spMessage').value;
+    wa.hidden = net !== 'whatsapp' || !waLink(); wa.href = waLink();
+    co.hidden = net === 'whatsapp' || !current.profiles.some(p => p.key === net);
+    co.textContent = `Copy & open ${NETS[net] ? NETS[net][0] : 'profile'} ↗`;
+    const n = msg.length, lim = net === 'linkedin' ? 300 : 0;
+    document.getElementById('spCount2').textContent = n ? `${n} characters${lim && n > lim ? ' — LinkedIn connection notes allow 300' : ''}` : '';
+    document.getElementById('spCount2').style.color = lim && n > lim ? '#e11d48' : '';
+}
+function pickNet(k) {
+    net = k;
+    document.querySelectorAll('#spNetPick button').forEach(b => b.classList.toggle('on', b.dataset.net === k));
+    const tpl = document.getElementById('spTemplate'); tpl.innerHTML = '<option value="">Start from a template…</option>';
+    current.templates.filter(t => !t.platform || t.platform === k).forEach(t => {
+        const o = document.createElement('option'); o.value = t.id; o.textContent = t.name; o.dataset.body = t.body; tpl.appendChild(o); });
+    syncSendButtons();
 }
 
 function openPanel(id) {
     fetch('/social/' + id + '/panel/').then(r => r.json()).then(d => {
         if (!d.ok) return;
         current = d;
+        const L = d.lead;
+        document.getElementById('spAv').textContent = (L.short_name || L.name || '?')[0].toUpperCase();
+        document.getElementById('spName').textContent = L.short_name || L.name;
+        document.getElementById('spName').title = L.name;
+        document.getElementById('spSub').textContent = [L.category, [...new Set([L.city, L.state].filter(Boolean))].join(', ')].filter(Boolean).join(' · ');
+        document.getElementById('spMeta').innerHTML = `<span class="m score">Score ${L.score}</span><span class="m">${esc(L.status_label)}</span>`
+            + (L.rating ? `<span class="m">★ ${esc(L.rating)} · ${L.reviews} reviews</span>` : '')
+            + `<a class="m link" href="${L.lead_url}">Open lead ↗</a>`;
 
-        document.getElementById('spName').textContent = d.lead.name;
-        document.getElementById('spSub').textContent =
-            [d.lead.category, d.lead.address].filter(Boolean).join(' · ');
-
-        // Profiles
         const box = document.getElementById('spProfiles');
-        box.innerHTML = d.profiles.length
-            ? d.profiles.map(p =>
-                '<a class="btn btn-secondary btn-sm" target="_blank" rel="noopener" href="' +
-                esc(p.open_url) + '">' + esc(p.label) + ' &#8599;</a>').join('')
-            : '<span style="font-size:12.5px;color:var(--text-muted);">No profiles found for this lead.</span>';
-
-        // Templates
-        const tpl = document.getElementById('spTemplate');
-        tpl.innerHTML = '<option value="">Start from a template…</option>';
-        d.templates.forEach(t => {
-            const o = document.createElement('option');
-            o.value = t.id; o.textContent = t.name; o.dataset.body = t.body;
-            tpl.appendChild(o);
-        });
+        const all = ['facebook', 'instagram', 'linkedin', 'whatsapp'];
+        box.innerHTML = all.map(k => {
+            const p = d.profiles.find(x => x.key === k);
+            return p ? `<a class="sp2-net" style="--c:${NETS[k][1]}" target="_blank" rel="noopener" href="${esc(p.open_url)}">${NETS[k][0]} ↗</a>`
+                     : `<span class="sp2-net off">${NETS[k][0]}</span>`;
+        }).join('');
+        const nets = all.filter(k => d.profiles.some(p => p.key === k));
+        document.getElementById('spNetPick').innerHTML = (nets.length ? nets : all).map(k =>
+            `<button type="button" data-net="${k}" style="--c:${NETS[k][1]}">${NETS[k][0]}</button>`).join('');
+        document.querySelectorAll('#spNetPick button').forEach(b => b.onclick = () => pickNet(b.dataset.net));
         document.getElementById('spMessage').value = '';
+        document.getElementById('spAiMsg').textContent = '';
+        pickNet((nets.includes('linkedin') && 'linkedin') || nets[0] || 'linkedin');
 
-        // Selects
-        const platforms = d.profiles.length
-            ? d.profiles.map(p => ({ value: p.key, label: p.label }))
-            : [{ value: 'linkedin', label: 'LinkedIn' }, { value: 'facebook', label: 'Facebook' },
-               { value: 'instagram', label: 'Instagram' }, { value: 'whatsapp', label: 'WhatsApp' }];
-        fill(document.getElementById('spPlatform'), platforms, 'value', 'label');
-        fill(document.getElementById('spAction'), d.actions, 'value', 'label', 'messaged');
-        fill(document.getElementById('spStatus'), d.statuses, 'value', 'label', d.lead.status);
+        document.getElementById('spActs').innerHTML = d.actions.map(a =>
+            `<button type="button" data-act="${a.value}" class="${a.value === 'messaged' ? 'on' : ''}">${ACT_ICON[a.value] || '•'} ${esc(a.label)}</button>`).join('');
+        document.querySelectorAll('#spActs button').forEach(b => b.onclick = () => {
+            document.querySelectorAll('#spActs button').forEach(x => x.classList.toggle('on', x === b)); });
+        fill(document.getElementById('spStatus'), d.statuses, 'value', 'label', L.status);
         document.getElementById('spNote').value = '';
 
-        renderTouches(d.touches);
+        const e = d.email;
+        document.getElementById('spEStats').innerHTML = `<div><b>${e.sent}</b><span>sent</span></div><div><b>${e.opened}</b><span>opened</span></div><div><b>${e.clicked}</b><span>clicked</span></div>`
+            + (L.compose_url ? `<a class="ui-btn soft sm" href="${L.compose_url}">Send an email</a>` : '<span class="ui-muted">No email address</span>');
+        document.getElementById('spEmails').innerHTML = e.rows.length ? e.rows.map(m => `
+            <a class="sp2-mail" href="${m.url}">
+              <span class="t">${esc(m.subject)}</span>
+              <span class="ui-muted">${esc(m.when)} IST</span>
+              <span class="b">${m.status === 'failed' ? '<i class="bad">Failed</i>' : m.clicked ? `<i class="cl">🔗 ${m.clicked}× clicked</i>` : m.opened ? `<i class="op">👁 ${m.opened}× opened</i>` : '<i>Delivered · not opened yet</i>'}</span>
+            </a>`).join('') : '<p class="ui-muted" style="margin:0;font-size:12.5px;">No emails sent to this lead yet.</p>';
 
+        renderTouches(d.touches);
         document.getElementById('spBack').hidden = false;
         document.getElementById('spPanel').hidden = false;
         document.body.classList.add('sb-locked');
     });
 }
-
 function closePanel() {
     document.getElementById('spBack').hidden = true;
     document.getElementById('spPanel').hidden = true;
     document.body.classList.remove('sb-locked');
     current = null;
 }
-
 function renderTouches(touches) {
-    document.getElementById('spCount').textContent = touches.length ? '(' + touches.length + ')' : '';
+    document.getElementById('spCount').textContent = touches.length ? `(${touches.length})` : '';
     const wrap = document.getElementById('spTouches');
-    if (!touches.length) {
-        wrap.innerHTML = '<div style="font-size:12.5px;color:var(--text-muted);">Nothing logged yet.</div>';
-        return;
-    }
+    if (!touches.length) { wrap.innerHTML = '<p class="ui-muted" style="margin:0;font-size:12.5px;">Nothing logged yet.</p>'; return; }
     wrap.innerHTML = touches.map(t => `
         <div class="sp-touch" id="t${t.id}">
           <div class="top">
-            <div>
-              <b style="font-size:13px;">${esc(t.action_label)}</b>
-              <span style="font-size:12px;color:var(--text-muted);"> · ${esc(t.platform_label)}</span>
-              <div class="meta">${esc(t.when)}${t.user ? ' · ' + esc(t.user) : ''}</div>
+            <div style="display:flex;gap:10px;align-items:flex-start;">
+              <span class="sp2-dot" style="--c:${(NETS[t.platform] || ['', '#6366f1'])[1]}">${ACT_ICON[t.action] || '•'}</span>
+              <div><b style="font-size:13px;">${esc(t.action_label)}</b><span class="ui-muted"> · ${esc(t.platform_label)}</span>
+                <div class="meta">${esc(t.when)} IST${t.user ? ' · ' + esc(t.user) : ''}</div>
+                ${t.note ? '<div class="note">' + esc(t.note) + '</div>' : ''}</div>
             </div>
-            <div class="acts">
-              <button type="button" onclick="toggleEdit(${t.id})">Edit</button>
-              <button type="button" onclick="removeTouch(${t.id})">Delete</button>
-            </div>
+            <div class="acts"><button type="button" onclick="toggleEdit(${t.id})">Edit</button><button type="button" onclick="removeTouch(${t.id})">Delete</button></div>
           </div>
-          ${t.note ? '<div class="note">' + esc(t.note) + '</div>' : ''}
           <div class="sp-edit">
-            <div class="sp-row" style="margin-bottom:6px;">
-              <select id="ep${t.id}" style="flex:1;"></select>
-              <select id="ea${t.id}" style="flex:1;"></select>
-            </div>
-            <input type="text" id="en${t.id}" maxlength="300" value="${esc(t.note)}" placeholder="Note">
-            <div class="sp-row" style="margin-top:6px;">
-              <button type="button" class="btn btn-primary btn-sm" onclick="saveEdit(${t.id})">Save</button>
-              <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEdit(${t.id})">Cancel</button>
-            </div>
+            <div class="sp-row" style="margin-bottom:6px;"><select id="ep${t.id}" class="ui-select" style="flex:1;height:34px;"></select><select id="ea${t.id}" class="ui-select" style="flex:1;height:34px;"></select></div>
+            <input type="text" id="en${t.id}" class="ui-input" maxlength="300" value="${esc(t.note)}" placeholder="Note">
+            <div class="sp-row" style="margin-top:6px;"><button type="button" class="ui-btn primary sm" onclick="saveEdit(${t.id})">Save</button><button type="button" class="ui-btn sm" onclick="toggleEdit(${t.id})">Cancel</button></div>
           </div>
         </div>`).join('');
-
-    // Populate the edit selects once the markup exists.
     touches.forEach(t => {
-        const nets = [{ value: 'facebook', label: 'Facebook' }, { value: 'instagram', label: 'Instagram' },
-                      { value: 'linkedin', label: 'LinkedIn' }, { value: 'whatsapp', label: 'WhatsApp' }];
-        fill(document.getElementById('ep' + t.id), nets, 'value', 'label', t.platform);
+        fill(document.getElementById('ep' + t.id), Object.entries(NETS).map(([v, [l]]) => ({ value: v, label: l })), 'value', 'label', t.platform);
         fill(document.getElementById('ea' + t.id), current.actions, 'value', 'label', t.action);
     });
 }
-
 function refreshTouches() {
     if (!current) return;
-    fetch('/social/' + current.lead.id + '/panel/').then(r => r.json()).then(d => {
-        current = d;
-        renderTouches(d.touches);
-    });
+    fetch('/social/' + current.lead.id + '/panel/').then(r => r.json()).then(d => { current = d; renderTouches(d.touches); });
 }
-
-function toggleEdit(id) {
-    document.getElementById('t' + id).classList.toggle('editing');
-}
-
+function toggleEdit(id) { document.getElementById('t' + id).classList.toggle('editing'); }
 function saveEdit(id) {
-    post('/social/touch/' + id + '/update/', {
-        platform: document.getElementById('ep' + id).value,
-        action:   document.getElementById('ea' + id).value,
-        note:     document.getElementById('en' + id).value,
-    }).then(refreshTouches);
+    post('/social/touch/' + id + '/update/', { platform: document.getElementById('ep' + id).value,
+        action: document.getElementById('ea' + id).value, note: document.getElementById('en' + id).value }).then(refreshTouches);
 }
-
-function removeTouch(id) {
-    if (!confirm('Delete this entry?')) return;
-    post('/social/touch/' + id + '/delete/', {}).then(refreshTouches);
-}
-
+function removeTouch(id) { if (!confirm('Delete this entry?')) return; post('/social/touch/' + id + '/delete/', {}).then(refreshTouches); }
 function saveTouch(btn) {
     if (!current) return;
-    const label = btn.textContent;
-    btn.disabled = true; btn.textContent = 'Saving…';
-    post('/social/' + current.lead.id + '/log/', {
-        platform: document.getElementById('spPlatform').value,
-        action:   document.getElementById('spAction').value,
-        note:     document.getElementById('spNote').value,
-    }).then(() => {
-        document.getElementById('spNote').value = '';
-        refreshTouches();
-        btn.disabled = false; btn.textContent = label;
-    });
+    const act = (document.querySelector('#spActs button.on') || {}).dataset;
+    const label = btn.textContent; btn.disabled = true; btn.textContent = 'Saving…';
+    post('/social/' + current.lead.id + '/log/', { platform: net || 'linkedin', action: act ? act.act : 'messaged',
+        note: document.getElementById('spNote').value }).then(() => {
+        document.getElementById('spNote').value = ''; refreshTouches(); btn.disabled = false; btn.textContent = label; });
 }
-
-function saveStatus(sel) {
-    if (!current) return;
-    post('/social/' + current.lead.id + '/status/', { lead_status: sel.value });
-}
-
+function saveStatus(sel) { if (current) post('/social/' + current.lead.id + '/status/', { lead_status: sel.value }); }
 function copyMsg(btn) {
-    const text = document.getElementById('spMessage').value;
-    if (!text.trim()) return;
-    navigator.clipboard.writeText(text).then(() => {
-        const was = btn.textContent;
-        btn.textContent = 'Copied'; btn.classList.add('copied');
-        setTimeout(() => { btn.textContent = was; btn.classList.remove('copied'); }, 1400);
-    });
+    const text = document.getElementById('spMessage').value; if (!text.trim()) return;
+    navigator.clipboard.writeText(text).then(() => { const was = btn.textContent; btn.textContent = 'Copied ✓'; btn.classList.add('copied');
+        setTimeout(() => { btn.textContent = was; btn.classList.remove('copied'); }, 1400); });
 }
-
 document.getElementById('spTemplate').addEventListener('change', e => {
-    const opt = e.target.selectedOptions[0];
-    if (opt && opt.dataset.body) document.getElementById('spMessage').value = opt.dataset.body;
-});
-
-document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !document.getElementById('spPanel').hidden) closePanel();
-});
+    const opt = e.target.selectedOptions[0]; if (opt && opt.dataset.body) { document.getElementById('spMessage').value = opt.dataset.body; syncSendButtons(); } });
+document.getElementById('spMessage').addEventListener('input', syncSendButtons);
+document.getElementById('spCopyOpen').onclick = () => {
+    const p = current.profiles.find(x => x.key === net), text = document.getElementById('spMessage').value;
+    if (text.trim()) navigator.clipboard.writeText(text);
+    if (p) window.open(p.open_url, '_blank', 'noopener');
+};
+document.getElementById('spAi').onclick = async e => {
+    const b = e.currentTarget, msg = document.getElementById('spAiMsg');
+    b.disabled = true; b.textContent = 'Writing…'; msg.textContent = ''; msg.style.color = '';
+    let d; try { d = await post('/social/' + current.lead.id + '/ai-message/', { platform: net, draft: document.getElementById('spMessage').value }); }
+    catch (_) { d = { ok: false, error: 'Could not reach the server.' }; }
+    b.disabled = false; b.textContent = '✨ Personalise with AI';
+    if (!d.ok) { msg.textContent = d.error + ' — check the AI keys in Integrations.'; msg.style.color = '#e11d48'; return; }
+    document.getElementById('spMessage').value = d.text; syncSendButtons();
+    msg.textContent = `Written by ${d.provider === 'groq' ? 'Groq' : 'Gemini'} for ${NETS[net][0]}. Read it before sending.`; msg.style.color = '#059669';
+};
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.getElementById('spPanel').hidden) closePanel(); });
 </script>
 
 {% endblock %}
