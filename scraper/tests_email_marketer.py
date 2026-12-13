@@ -437,3 +437,57 @@ class SocialPanelTests(TestCase):
         self.assertTrue(mk('98765 43210').startswith('https://wa.me/919876543210'))
         self.assertEqual(mk('Get directions to AVJ Training'), '')
         self.assertEqual(mk('0522 2345'), '')
+
+
+@override_settings(ALLOWED_HOSTS=['testserver'])
+class AssistantExtraTests(TestCase):
+    def setUp(self):
+        from .models import CategoryGroup
+        self.user = User.objects.create_user('mkt7', password='x')
+        CallerProfile.objects.create(user=self.user, role='email_marketer')
+        self.client.force_login(self.user)
+        CategoryGroup.objects.create(raw='Software company', group='Software & IT')
+        job = ScrapeJob.objects.create(search_term='t')
+        Place.objects.create(job=job, unique_key='z', name='Zed Soft', email='z@zed.test', category='Software company',
+                             address='Baner, Pune, Maharashtra 411045')
+        for i in range(12):
+            EmailTemplate.objects.create(name=f'T{i:02d}', subject='s', body_html='b')
+
+    def say(self, **payload):
+        import json as _j
+        return self.client.post('/email/assistant/', _j.dumps(payload), content_type='application/json').json()
+
+    def test_all_templates_listed(self):
+        r = self.say(state={'category': 'g:Software & IT', 'state': '*', 'city': '*', 'active': True}, set={'count': 1})
+        names = {c['label'].removeprefix('★ ') for c in r['chips']}
+        self.assertTrue(all(f'T{i:02d}' in names for i in range(12)))
+
+    def test_chat_history_is_private(self):
+        import json as _j
+        cid = self.client.post('/email/assistant/chats/save/', _j.dumps({'title': 'Pune IT', 'log': [{'t': 'me', 'text': 'hi'}], 'state': {}}),
+                               content_type='application/json').json()['id']
+        self.assertEqual(self.client.get('/email/assistant/chats/').json()['chats'][0]['title'], 'Pune IT')
+        other = User.objects.create_user('other', password='x')
+        CallerProfile.objects.create(user=other, role='email_marketer')
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(f'/email/assistant/chats/{cid}/').status_code, 404)
+        self.assertEqual(self.client.get('/email/assistant/chats/').json()['chats'], [])
+
+    @mock.patch('scraper.assistant._fetch_text', return_value=('Acme CRM', 'CRM for sales teams', 'We help sales teams close deals.'))
+    @mock.patch('scraper.ai_service._generate', return_value=('{"company": "Acme CRM", "what_they_sell": "A CRM", "ideal_customers": ["IT services firms"], '
+                                                              '"decision_makers": ["CTO"], "pain_points": ["lost leads"], "value_props": ["simple"], '
+                                                              '"approach": {"email": "Lead with time saved"}, "subject_lines": ["Close more deals"], '
+                                                              '"opening_line": "Hi", "company_size": "20-200", "best_time": "Tue 10 AM", '
+                                                              '"matching_categories": ["Software & IT", "Made Up"]}', None, {}))
+    def test_analyze_domain(self, _g, _f):
+        r = self.say(message='acme.example.com')
+        self.assertEqual(r['card']['kind'], 'brief')
+        self.assertEqual(r['card']['company'], 'Acme CRM')
+        self.assertEqual(r['chips'][0]['set'], {'category': 'g:Software & IT'})     # invented categories dropped
+        self.assertEqual(len([c for c in r['chips'] if 'set' in c]), 1)
+
+    def test_private_hosts_are_refused(self):
+        from .assistant import _public_host, _fetch_text
+        self.assertFalse(_public_host('localhost'))
+        self.assertFalse(_public_host('127.0.0.1'))
+        self.assertIsNone(_fetch_text('http://127.0.0.1:8000/'))

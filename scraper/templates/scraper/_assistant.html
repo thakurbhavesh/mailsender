@@ -112,6 +112,38 @@
     .ca-more-menu button { display:block; width:100%; text-align:left; border:0; background:none; font:inherit; font-size:12.5px; padding:8px 10px; border-radius:8px; cursor:pointer; color:inherit; }
     .ca-more-menu button:hover { background:#f5f3ff; }
     :root[data-theme="dark"] .ca-more-menu button:hover { background:#1e1b4b; }
+    .ca-panel { position:fixed; }
+    .ca-hist { position:absolute; left:0; right:0; top:92px; bottom:0; z-index:3; background:#f6f5fd; padding:14px; overflow-y:auto; }
+    :root[data-theme="dark"] .ca-hist { background:#0f1222; }
+    .ca-hist[hidden] { display:none; }
+    .ca-hist-top { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; color:var(--text); }
+    .ca-newbtn { border:0; border-radius:999px; padding:7px 14px; font:inherit; font-size:12.5px; font-weight:700; color:#fff; cursor:pointer; background:linear-gradient(135deg,#6d5cff,#5b3df5); }
+    .ca-hist-list { display:flex; flex-direction:column; gap:6px; }
+    .ca-hrow { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:12px; background:#fff; border:1px solid #ece9fe; cursor:pointer; }
+    :root[data-theme="dark"] .ca-hrow { background:#171b2e; border-color:#272c46; }
+    .ca-hrow:hover { border-color:#a78bfa; }
+    .ca-hrow.cur { border-color:#5b3df5; box-shadow:0 0 0 2px rgba(91,61,245,.15); }
+    .ca-hrow .t { flex:1; min-width:0; font-size:13px; font-weight:600; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .ca-hrow .w { font-size:11px; color:#94a3b8; white-space:nowrap; }
+    .ca-hrow button { border:0; background:none; color:#94a3b8; cursor:pointer; font-size:16px; line-height:1; padding:2px 4px; border-radius:6px; }
+    .ca-hrow button:hover { color:#e11d48; background:#ffe4e6; }
+    .ca-chips { max-height:250px; overflow-y:auto; padding-right:2px; }
+    .ca-brief { margin-left:41px; background:#fff; border:1px solid #ece9fe; border-radius:16px; overflow:hidden; font-size:12.5px; color:#1f2937; }
+    :root[data-theme="dark"] .ca-brief { background:#171b2e; border-color:#272c46; color:#e2e8f0; }
+    .ca-brief .bh { padding:12px 14px; color:#fff; background:linear-gradient(120deg,#5b3df5,#7c3aed); }
+    .ca-brief .bh b { display:block; font-size:14px; } .ca-brief .bh small { opacity:.85; }
+    .ca-brief .bh p { margin:6px 0 0; font-size:12.5px; line-height:1.45; opacity:.95; }
+    .ca-brief .bs { padding:10px 14px; border-top:1px solid #f1f0fb; }
+    :root[data-theme="dark"] .ca-brief .bs { border-color:#272c46; }
+    .ca-brief .bs h5 { margin:0 0 5px; font-size:12px; font-weight:800; color:#5b3df5; }
+    .ca-brief .tags { display:flex; flex-wrap:wrap; gap:4px; }
+    .ca-brief .tags span { padding:3px 8px; border-radius:999px; background:#f3f0ff; color:#3b3266; font-weight:600; }
+    :root[data-theme="dark"] .ca-brief .tags span { background:#1e1b4b; color:#c4b5fd; }
+    .ca-brief ul { margin:0; padding-left:16px; line-height:1.5; }
+    .ca-brief .ap { display:grid; grid-template-columns:72px 1fr; gap:4px 8px; line-height:1.45; }
+    .ca-brief .ap b { color:#64748b; font-weight:700; }
+    .ca-brief .q { padding:8px 10px; border-radius:10px; background:#f8f7ff; font-style:italic; line-height:1.45; }
+    :root[data-theme="dark"] .ca-brief .q { background:#1e1b4b; }
     @media (max-width:520px) { .ca-panel { right:8px; left:8px; width:auto; bottom:86px; } .ca-cards { grid-template-columns:1fr; } }
 </style>
 
@@ -146,13 +178,19 @@
             <div class="ca-title">Campaign Assistant <span class="ca-online">Online</span></div>
             <div class="ca-sub">AI-powered · Plan, test and send campaigns</div>
         </div>
-        <button type="button" class="ca-hbtn" id="caNew" title="New conversation" aria-label="New conversation">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+        <button type="button" class="ca-hbtn" id="caHistBtn" title="Chat history" aria-label="Chat history" aria-expanded="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.7 9.7 0 0 0-6.7 2.8L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></button>
+        <button type="button" class="ca-hbtn" id="caNew" title="New chat" aria-label="New chat">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
         <button type="button" class="ca-hbtn" id="caClose" title="Close" aria-label="Close">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
 
     <div class="ca-body" id="caBody" aria-live="polite"></div>
+    <div class="ca-hist" id="caHist" hidden>
+        <div class="ca-hist-top"><b>Chat history</b><button type="button" class="ca-newbtn" id="caNew2">+ New chat</button></div>
+        <div id="caHistList" class="ca-hist-list"></div>
+    </div>
 
     <form class="ca-foot" id="caForm" autocomplete="off">
         <div class="ca-input">
@@ -166,6 +204,7 @@
             <div class="ca-more">
                 <button type="button" id="caMoreBtn" aria-haspopup="menu" aria-expanded="false">More ▾</button>
                 <div class="ca-more-menu" id="caMoreMenu" role="menu" hidden>
+                    <button type="button" role="menuitem" data-act="analyze">🔍 Analyze a website</button>
                     <button type="button" role="menuitem" data-act="stats">📊 Today’s report</button>
                     <button type="button" role="menuitem" data-ask="What is the best day and time to send cold emails in India?">🕙 Best time to send</button>
                     <button type="button" role="menuitem" data-ask="Give me 5 subject lines for IT companies">✍️ Subject line ideas</button>
@@ -195,7 +234,20 @@
     const md = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*/g, '<i>$1</i>')
                           .replace(/\[([^\]]+)\]\((\/[^)\s]*)\)/g, '<a href="$2">$1</a>');
     const now = () => new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
-    const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ state, log: log.slice(-40) })); } catch (_) {} };
+    let chatId = null, saveTimer = null;
+    const save = () => {
+        try { sessionStorage.setItem(KEY, JSON.stringify({ state, log: log.slice(-40), chatId })); } catch (_) {}
+        clearTimeout(saveTimer); saveTimer = setTimeout(saveRemote, 600);
+    };
+    async function saveRemote() {
+        if (!log.some(i => i.t === 'me')) return;               // nothing worth keeping yet
+        const first = log.find(i => i.t === 'me');
+        try {
+            const r = await fetch("{% url 'assistant_chat_save' %}", { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+                body: JSON.stringify({ id: chatId, title: first.text.slice(0, 80), log, state }) });
+            const d = await r.json(); if (d.ok) { chatId = d.id; try { sessionStorage.setItem(KEY, JSON.stringify({ state, log: log.slice(-40), chatId })); } catch (_) {} }
+        } catch (_) {}
+    }
     const scroll = () => body.scrollTop = body.scrollHeight;
     const robot = '<span class="ca-ava"><svg viewBox="0 0 64 64"><use href="#caRobot"/></svg></span>';
 
@@ -205,6 +257,18 @@
             el = document.createElement('div'); el.className = 'ca-row ' + item.t;
             el.innerHTML = (item.t === 'bot' ? robot : '') + `<div class="ca-col"><div class="ca-msg">${item.t === 'bot' ? md(item.text) : esc(item.text)}</div>`
                 + (item.time ? `<span class="ca-time">${esc(item.time)}</span>` : '') + '</div>';
+        } else if (item.t === 'card' && item.card.kind === 'brief') {
+            const c = item.card; el = document.createElement('div'); el.className = 'ca-brief';
+            const tags = xs => `<div class="tags">${xs.map(x => `<span>${esc(x)}</span>`).join('')}</div>`;
+            const list = xs => `<ul>${xs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+            const ap = c.approach || {};
+            el.innerHTML = `<div class="bh"><b>${esc(c.company)}</b><small>${esc(c.domain)}</small><p>${esc(c.summary)}</p></div>`
+                + c.sections.filter(([, xs]) => xs.length).map(([h, xs], i) => `<div class="bs"><h5>${esc(h)}</h5>${i < 3 ? tags(xs) : list(xs)}</div>`).join('')
+                + `<div class="bs"><h5>🧭 How to approach</h5><div class="ap">${['email', 'linkedin', 'whatsapp'].filter(k => ap[k]).map(k =>
+                    `<b>${k === 'email' ? 'Email' : k === 'linkedin' ? 'LinkedIn' : 'WhatsApp'}</b><span>${esc(ap[k])}</span>`).join('')}</div>`
+                + (c.best_time ? `<div style="margin-top:6px;"><b style="color:#64748b;">Best time:</b> ${esc(c.best_time)}</div>` : '') + '</div>'
+                + (c.subjects.length ? `<div class="bs"><h5>✉️ Subject lines</h5>${list(c.subjects)}</div>` : '')
+                + (c.opening ? `<div class="bs"><h5>💬 Opening line</h5><div class="q">“${esc(c.opening)}”</div></div>` : '');
         } else if (item.t === 'card') {
             const c = item.card; el = document.createElement('div'); el.className = 'ca-card';
             el.innerHTML = '<table>' + c.rows.map(r => `<tr><td>${esc(r[0])}</td><td><b>${esc(r[1])}</b></td></tr>`).join('') + '</table>'
@@ -265,7 +329,7 @@
     try {
         const saved = JSON.parse(sessionStorage.getItem(KEY) || 'null');
         if (saved) {
-            state = saved.state || {}; log = saved.log || [];
+            state = saved.state || {}; log = saved.log || []; chatId = saved.chatId || null;
             const lastChips = log.map(i => i.t).lastIndexOf('chips');
             log.forEach((it, i) => draw(it, i === lastChips));
         }
@@ -274,7 +338,37 @@
 
     fab.onclick = () => open(panel.hidden);
     document.getElementById('caClose').onclick = () => open(false);
-    document.getElementById('caNew').onclick = () => { state = {}; log = []; body.innerHTML = ''; save(); send({}); };
+    const newChat = () => { state = {}; log = []; chatId = null; body.innerHTML = ''; hist.hidden = true; save(); send({}); input.focus(); };
+    document.getElementById('caNew').onclick = newChat;
+    document.getElementById('caNew2').onclick = newChat;
+    const hist = document.getElementById('caHist'), histBtn = document.getElementById('caHistBtn'), histList = document.getElementById('caHistList');
+    const agoTxt = iso => { const s = (Date.now() - new Date(iso)) / 1000; return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }); };
+    async function showHistory() {
+        hist.hidden = !hist.hidden; histBtn.setAttribute('aria-expanded', !hist.hidden);
+        if (hist.hidden) return;
+        histList.innerHTML = '<p class="ca-time">Loading…</p>';
+        let d; try { d = await (await fetch("{% url 'assistant_chats' %}")).json(); } catch (_) { d = { chats: [] }; }
+        histList.innerHTML = d.chats.length ? '' : '<p class="ca-time" style="padding:6px;">No saved chats yet. Conversations are saved automatically.</p>';
+        d.chats.forEach(c => {
+            const row = document.createElement('div'); row.className = 'ca-hrow' + (c.id === chatId ? ' cur' : '');
+            row.innerHTML = `<span>💬</span><span class="t">${esc(c.title)}</span><span class="w">${agoTxt(c.updated)}</span><button type="button" title="Delete chat" aria-label="Delete chat">×</button>`;
+            row.onclick = async e => {
+                if (e.target.tagName === 'BUTTON') {
+                    e.stopPropagation(); if (!confirm('Delete this chat?')) return;
+                    await fetch(`/email/assistant/chats/${c.id}/delete/`, { method: 'POST', headers: { 'X-CSRFToken': csrf } });
+                    if (c.id === chatId) chatId = null; row.remove(); return;
+                }
+                const r = await (await fetch(`/email/assistant/chats/${c.id}/`)).json();
+                chatId = r.id; state = r.state || {}; log = r.log || []; body.innerHTML = '';
+                const lastChips = log.map(i => i.t).lastIndexOf('chips');
+                log.forEach((it, i) => draw(it, i === lastChips));
+                hist.hidden = true; histBtn.setAttribute('aria-expanded', false); scroll();
+                try { sessionStorage.setItem(KEY, JSON.stringify({ state, log: log.slice(-40), chatId })); } catch (_) {}
+            };
+            histList.appendChild(row);
+        });
+    }
+    histBtn.onclick = showHistory;
     document.getElementById('caForm').onsubmit = e => { e.preventDefault(); const t = input.value.trim(); if (!t) return; input.value = ''; send({ message: t }); };
     const moreBtn = document.getElementById('caMoreBtn'), moreMenu = document.getElementById('caMoreMenu');
     moreBtn.onclick = e => { e.stopPropagation(); moreMenu.hidden = !moreMenu.hidden; moreBtn.setAttribute('aria-expanded', !moreMenu.hidden); };

@@ -362,6 +362,19 @@ class AIGenerationLog(models.Model):
         ordering = ['-created_at']
 
 
+class AssistantChat(models.Model):
+    """One Campaign Assistant conversation, so it can be reopened later from any device."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='assistant_chats')
+    title = models.CharField(max_length=120, default='New chat')
+    log = models.JSONField(default=list)          # the rendered items: messages, cards, chips
+    state = models.JSONField(default=dict)        # the campaign being built, if any
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at']
+
+
 class Campaign(models.Model):
     """One bulk send: who, what, from where, and when. EmailLogs point back to it."""
     STATUS_CHOICES = [

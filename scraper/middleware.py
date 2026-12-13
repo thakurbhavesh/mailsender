@@ -56,7 +56,7 @@ EMAIL_MARKETER_ALLOWED = [re.compile(p) for p in (
     r'^/email/settings/$',
     r'^/email/help/$',
     r'^/email/search/$',
-    r'^/email/assistant/$',
+    r'^/email/assistant/',
     r'^/email/accounts/$',
     r'^/email/accounts/new/$',
     r'^/email/accounts/\d+/$',

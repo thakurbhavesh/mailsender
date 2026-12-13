@@ -38,7 +38,8 @@ RECOMMEND = [
 
 MENU = [{'label': 'Start a campaign', 'desc': 'Create and launch your next campaign', 'icon': '🚀', 'action': 'start', 'primary': True},
         {'label': 'Suggest the best segment', 'desc': 'Find the right audience', 'icon': '📈', 'action': 'suggest'},
-        {'label': "Today's report", 'desc': 'View campaign performance', 'icon': '📊', 'action': 'stats'}]
+        {'label': "Today's report", 'desc': 'View campaign performance', 'icon': '📊', 'action': 'stats'},
+        {'label': 'Analyze a website', 'desc': 'Audience and approach for any domain', 'icon': '🔍', 'action': 'analyze'}]
 
 
 # ─────────────────────────────── helpers ───────────────────────────────
@@ -250,8 +251,8 @@ def _ask(st):
         if rec:
             chips.append({'label': f'★ {rec.name}', 'set': {'template_id': rec.id}, 'primary': True})
         chips.append({'label': '✨ Write a new email with AI', 'action': 'ai_write'})
-        chips += [{'label': t.name, 'set': {'template_id': t.id}} for t in _templates() if not rec or t.id != rec.id][:8]
-        return _reply(['Which **template**? The ★ one is the best match for this category.'], chips, st)
+        chips += [{'label': t.name, 'set': {'template_id': t.id}} for t in _templates() if not rec or t.id != rec.id]
+        return _reply([f'Which **template**? The ★ one is the best match for this category ({len(_templates())} available).'], chips, st)
 
     return _summary(st, total, acc)
 
@@ -436,11 +437,176 @@ If they want to send emails, tell them to press "Start a campaign". Never claim 
     return text.strip()[:1200]
 
 
+
+# ─────────────────────────── website analysis ───────────────────────────
+DOMAIN_RE = re.compile(r'^(?:https?://)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?:/\S*)?$', re.I)
+
+
+def _public_host(host):
+    """Refuse hosts that resolve to private, loopback or link-local addresses (no SSRF into the server's network)."""
+    import ipaddress
+    import socket
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except OSError:
+        return False
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
+            return False
+    return True
+
+
+def _fetch_text(url, limit=7000):
+    """Fetch a public page and return (title, description, visible text). Follows at most 3 checked redirects."""
+    import requests
+    from html import unescape
+    from urllib.parse import urljoin, urlparse
+    headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36'}
+    for _ in range(4):
+        host = urlparse(url).hostname or ''
+        if urlparse(url).scheme not in ('http', 'https') or not _public_host(host):
+            return None
+        r = requests.get(url, headers=headers, timeout=10, allow_redirects=False, stream=True)
+        if r.is_redirect or r.status_code in (301, 302, 303, 307, 308):
+            url = urljoin(url, r.headers.get('Location', ''))
+            continue
+        if r.status_code != 200:
+            return None
+        html = r.raw.read(1_500_000, decode_content=True).decode(r.encoding or 'utf-8', errors='ignore')
+        title = re.search(r'<title[^>]*>(.*?)</title>', html, re.I | re.S)
+        desc = re.search(r'<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']+)', html, re.I)
+        body = re.sub(r'<(script|style|noscript|svg)[^>]*>.*?</\1>', ' ', html, flags=re.I | re.S)
+        text = re.sub(r'\s+', ' ', unescape(re.sub(r'<[^>]+>', ' ', body))).strip()
+        return (unescape(title.group(1).strip()) if title else '', unescape(desc.group(1)) if desc else '', text[:limit])
+    return None
+
+
+def _analyze(domain):
+    from .ai_service import _generate
+    url = 'https://' + domain
+    try:
+        page = _fetch_text(url) or _fetch_text('http://' + domain)
+    except Exception:
+        page = None
+    if not page:
+        return _reply([f'I could not open **{domain}**. Check the spelling, or try the full address (https://…).'],
+                      [{'label': 'Try another domain', 'action': 'analyze'}], {'await': 'domain'})
+    title, desc, text = page
+    about = None
+    try:
+        about = _fetch_text(url.rstrip('/') + '/about', limit=2500)
+    except Exception:
+        pass
+    groups, _ = category_options(Place.objects.exclude(email=''))
+    cats = {g: n for g, n in groups}
+    prompt = f"""You are a senior B2B go-to-market strategist for the Indian market. Study this company's website and
+produce an outreach brief. Professional English. Be specific to what the site actually says; do not invent facts.
+
+Website: {domain}
+Title: {title}
+Meta description: {desc}
+Home page text: {text}
+About page text: {about[2] if about else '(none)'}
+
+Our lead database has these business categories (with lead counts): {json.dumps(cats, ensure_ascii=False)}
+
+Reply with ONLY this JSON:
+{{"company": "<name>",
+  "what_they_sell": "<one sentence>",
+  "ideal_customers": ["<4-6 specific customer types>"],
+  "company_size": "<typical size of a buyer>",
+  "decision_makers": ["<3-4 job titles>"],
+  "pain_points": ["<3-4 problems this product solves for them>"],
+  "value_props": ["<3 short reasons to buy>"],
+  "approach": {{"email": "<how to pitch by email, 1-2 sentences>", "linkedin": "<1-2 sentences>", "whatsapp": "<1-2 sentences>"}},
+  "best_time": "<best days/times to reach them in IST>",
+  "subject_lines": ["<3 subject lines, under 55 characters>"],
+  "opening_line": "<a first line for a cold email>",
+  "matching_categories": ["<up to 4 names copied EXACTLY from our category list that fit the ideal customers>"]}}"""
+    out, err, usage = _generate(prompt, kind='domain_brief')
+    m = re.search(r'\{.*\}', out or '', re.S)
+    try:
+        brief = json.loads(m.group(0)) if (m and not err) else None
+    except ValueError:
+        brief = None
+    if not brief:
+        return _reply([f'I opened **{domain}** but the AI could not analyse it right now ({(err or "unreadable reply")[:100]}).'],
+                      [{'label': 'Try again', 'action': 'analyze'}], {'await': 'domain'})
+    as_list = lambda v: [str(x) for x in v] if isinstance(v, list) else ([str(v)] if v else [])
+    matches = [c for c in as_list(brief.get('matching_categories')) if c in cats][:4]
+    card = {
+        'kind': 'brief', 'domain': domain, 'company': str(brief.get('company') or domain)[:80],
+        'summary': str(brief.get('what_they_sell') or '')[:300],
+        'sections': [
+            ['🎯 Ideal customers', as_list(brief.get('ideal_customers'))[:6]],
+            ['👤 Decision makers', as_list(brief.get('decision_makers'))[:4]],
+            ['🏢 Company size', as_list(brief.get('company_size'))[:1]],
+            ['😣 Pain points', as_list(brief.get('pain_points'))[:4]],
+            ['💎 Why they buy', as_list(brief.get('value_props'))[:3]],
+        ],
+        'approach': {k: str(v)[:300] for k, v in (brief.get('approach') or {}).items() if k in ('email', 'linkedin', 'whatsapp')},
+        'best_time': str(brief.get('best_time') or '')[:120],
+        'subjects': as_list(brief.get('subject_lines'))[:3],
+        'opening': str(brief.get('opening_line') or '')[:300],
+    }
+    chips = [{'label': f'Email {c} · {cats[c]} leads', 'set': {'category': 'g:' + c}, 'primary': i == 0} for i, c in enumerate(matches)]
+    chips.append({'label': 'Analyze another domain', 'action': 'analyze'})
+    msgs = [f'Here is the outreach brief for **{card["company"]}**.']
+    msgs.append('Matching segments in your leads are below — pick one to start a campaign.' if matches
+                else 'None of your current lead categories is a close match — consider scraping the customer types listed above.')
+    return _reply(msgs, chips, {'active': True} if matches else {}, card=card)
+
+
+# ─────────────────────────── chat history ───────────────────────────
+def chats(request):
+    from .models import AssistantChat
+    rows = AssistantChat.objects.filter(user=request.user).values('id', 'title', 'updated_at')[:40]
+    return JsonResponse({'chats': [{'id': r['id'], 'title': r['title'], 'updated': r['updated_at'].isoformat()} for r in rows]})
+
+
+def chat_get(request, chat_id):
+    from django.shortcuts import get_object_or_404
+    from .models import AssistantChat
+    c = get_object_or_404(AssistantChat, id=chat_id, user=request.user)
+    return JsonResponse({'id': c.id, 'title': c.title, 'log': c.log, 'state': c.state})
+
+
+@require_POST
+def chat_save(request):
+    from .models import AssistantChat
+    try:
+        data = json.loads(request.body or b'{}')
+    except ValueError:
+        return JsonResponse({'ok': False}, status=400)
+    log = data.get('log') if isinstance(data.get('log'), list) else []
+    log = log[-80:]
+    if len(json.dumps(log)) > 400_000:
+        log = log[-30:]
+    title = (data.get('title') or 'New chat')[:120]
+    cid = data.get('id')
+    c = AssistantChat.objects.filter(id=cid, user=request.user).first() if isinstance(cid, int) else None
+    if c:
+        c.log, c.state, c.title = log, data.get('state') or {}, title
+        c.save()
+    else:
+        c = AssistantChat.objects.create(user=request.user, title=title, log=log, state=data.get('state') or {})
+    return JsonResponse({'ok': True, 'id': c.id})
+
+
+@require_POST
+def chat_delete(request, chat_id):
+    from .models import AssistantChat
+    AssistantChat.objects.filter(id=chat_id, user=request.user).delete()
+    return JsonResponse({'ok': True})
+
+
 HELP = ['I can plan, test and send email campaigns for you. Try:',
         '• *"Start a campaign"* — I will ask for category, location, how many and which template',
         '• *"Send 50 emails to IT companies in Lucknow"* — everything in one line',
         '• *"Whom should I email next?"* — the best untouched segments',
         '• *"How many opened today?"* — a quick report',
+        '• *"Analyze stripe.com"* — target audience and how to approach them',
         'You always see a summary first, and you can send yourself a test before the real send.']
 
 
@@ -450,7 +616,7 @@ def assistant(request):
         data = json.loads(request.body or b'{}')
     except ValueError:
         data = {}
-    st = {k: v for k, v in (data.get('state') or {}).items() if k in STEPS + ['template_id', 'active']}
+    st = {k: v for k, v in (data.get('state') or {}).items() if k in STEPS + ['template_id', 'active', 'await']}
     action, message = data.get('action'), (data.get('message') or '').strip()[:500]
 
     if action == 'reset':
@@ -461,6 +627,10 @@ def assistant(request):
         return _stats()
     if action == 'suggest':
         return _suggest()
+    if action == 'analyze':
+        return _reply(['Which website should I analyse? Type a domain, e.g. **thechatnest.com**.',
+                       'I will read it and tell you the target audience, who decides, their pain points and how to approach them.'],
+                      [], {'await': 'domain'})
     if action == 'send':
         return _do_send(st, request.user)
     if action == 'test':
@@ -484,6 +654,13 @@ def assistant(request):
 
     if not message:
         return _reply(['Hello! 👋 I am your **Campaign Assistant**.', 'I can plan, test and send email campaigns for you. Try:'], MENU, st)
+
+    dm = DOMAIN_RE.match(message.strip())
+    if dm and (st.get('await') == 'domain' or ' ' not in message.strip()):
+        return _analyze(dm.group(1).lower())
+    m2 = re.search(r'(?:analy[sz]e|audience (?:for|of)|research)\s+(?:https?://)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)', message, re.I)
+    if m2:
+        return _analyze(m2.group(1).lower())
 
     opts = _options()
     found = _extract_ai(message, opts)
