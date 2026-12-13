@@ -298,34 +298,14 @@ def ai_models(request):
 @require_POST
 def ai_draft(request):
     """Write a template with AI, using merge fields so it personalises per lead."""
-    goal = request.POST.get('goal', '').strip()[:400] or 'first cold email introducing our product'
-    tone = request.POST.get('tone', 'friendly and professional')[:60]
-    product = request.POST.get('product', '').strip()[:600]
-    prompt = f"""You write B2B cold emails for Indian small and mid-sized businesses.
-
-What we sell: {product or 'TheChatNest — a private, self-hostable team chat with meetings, file sharing and built-in AI; plans from ₹149 per user per month; 14-day trial with no card.'}
-Goal of this email: {goal}
-Tone: {tone}
-
-Rules:
-- Under 130 words. One clear call to action. No hype, no "Dear Sir/Madam", no spam words (free!!!, urgent, guaranteed).
-- Personalise with these merge fields exactly as written: {{{{short_name}}}} (the company), {{{{category}}}}, {{{{city}}}}.
-- Do not invent statistics, prices or customer names beyond what is given above.
-- Body is simple HTML: <p> paragraphs, optional <ul><li>, <strong> for 1-2 key phrases. No <html>, <head> or <style>.
-
-Reply in exactly this format:
-SUBJECT: <under 55 characters>
-BODY:
-<the HTML>"""
-    text, err, usage = _generate(prompt, kind='email_write')
+    from .ai_service import draft_template
+    subject, body, err, usage = draft_template(
+        goal=request.POST.get('goal', '').strip()[:400],
+        tone=request.POST.get('tone', 'friendly and professional')[:60],
+        product=request.POST.get('product', '').strip()[:600])
     if err:
         return JsonResponse({'ok': False, 'error': err})
-    subject, body = '', text
-    if 'SUBJECT:' in text and 'BODY:' in text:
-        subject = text.split('SUBJECT:', 1)[1].split('BODY:', 1)[0].strip()
-        body = text.split('BODY:', 1)[1].strip()
-    body = body.strip().removeprefix('```html').removeprefix('```').removesuffix('```').strip()
-    return JsonResponse({'ok': True, 'subject': subject[:200], 'body': body, 'usage': usage})
+    return JsonResponse({'ok': True, 'subject': subject, 'body': body, 'usage': usage})
 
 
 # ════════════════════════════════════════════════════════════════
@@ -413,3 +393,13 @@ def search(request):
         templates = EmailTemplate.objects.filter(Q(name__icontains=q) | Q(subject__icontains=q))[:8]
         logs = EmailLog.objects.filter(Q(to_email__icontains=q) | Q(subject__icontains=q)).order_by('-created_at')[:8]
     return render(request, 'scraper/marketer/search.html', {'q': q, 'leads': leads, 'templates': templates, 'logs': logs})
+
+
+def history_live(request):
+    """Opens and clicks for the rows on screen, so Email History updates without a reload."""
+    ids = [int(i) for i in request.GET.get('ids', '').split(',') if i.isdigit()][:200]
+    out = {}
+    for l in EmailLog.objects.filter(id__in=ids).only('id', 'status', 'opened_count', 'clicked_count', 'opened_at', 'last_opened_at'):
+        out[l.id] = {'status': l.status, 'opened': l.opened_count, 'clicked': l.clicked_count,
+                     'opened_at': (l.last_opened_at or l.opened_at).isoformat() if (l.last_opened_at or l.opened_at) else None}
+    return JsonResponse({'rows': out, 'at': timezone.now().isoformat()})

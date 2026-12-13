@@ -1,6 +1,32 @@
 {% extends 'scraper/base.html' %}
-{% block heading %}<span class="ui-h-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Zm2.3-.2 6.7 5.2 6.7-5.2Z"/></svg></span>Email Detail{% endblock %}
-{% block subheading %}To {{ log.to_name|default:log.to_email }}{% endblock %}
+{% block heading %}<span class="ui-h-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Zm2.3-.2 6.7 5.2 6.7-5.2Z"/></svg></span>Email Detail<script>
+(() => {
+    // Reload when an open or click arrives, so the timeline is always current.
+    const known = '{{ log.opened_count }}:{{ log.clicked_count }}';
+    setInterval(async () => {
+        if (document.hidden) return;
+        try {
+            const s = await (await fetch("{% url 'email_log_status' log.id %}")).json();
+            if (`${s.opened}:${s.clicked}` !== known) location.reload();
+        } catch (_) {}
+    }, 10000);
+})();
+</script>
+{% endblock %}
+{% block subheading %}To {{ log.to_name|default:log.to_email }}<script>
+(() => {
+    // Reload when an open or click arrives, so the timeline is always current.
+    const known = '{{ log.opened_count }}:{{ log.clicked_count }}';
+    setInterval(async () => {
+        if (document.hidden) return;
+        try {
+            const s = await (await fetch("{% url 'email_log_status' log.id %}")).json();
+            if (`${s.opened}:${s.clicked}` !== known) location.reload();
+        } catch (_) {}
+    }, 10000);
+})();
+</script>
+{% endblock %}
 {% block content %}
 {% include 'scraper/_ui.html' %}
 <style>
@@ -74,4 +100,17 @@
         <a href="{% url 'email_history' %}" class="ui-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>Back to History</a>
     </aside>
 </div>
+<script>
+(() => {
+    // Reload when an open or click arrives, so the timeline is always current.
+    const known = '{{ log.opened_count }}:{{ log.clicked_count }}';
+    setInterval(async () => {
+        if (document.hidden) return;
+        try {
+            const s = await (await fetch("{% url 'email_log_status' log.id %}")).json();
+            if (`${s.opened}:${s.clicked}` !== known) location.reload();
+        } catch (_) {}
+    }, 10000);
+})();
+</script>
 {% endblock %}

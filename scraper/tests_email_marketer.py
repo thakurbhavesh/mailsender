@@ -281,7 +281,7 @@ class AssistantTests(TestCase):
         r = self.say(state=r['state'], set={'city': 'Lucknow'})
         self.assertIn('3', r['messages'][0])
         r = self.say(state=r['state'], set={'count': 2})
-        self.assertTrue(r['chips'][0]['label'].startswith('⭐'))          # recommended template for the category
+        self.assertTrue(r['chips'][0]['label'].startswith('★'))          # recommended template for the category
         r = self.say(state=r['state'], set={'template_id': self.tpl.id})
         self.assertIsNotNone(r['card'])
         self.assertEqual(EmailLog.objects.count(), 0)                    # nothing sent without the button
@@ -306,4 +306,23 @@ class AssistantTests(TestCase):
 
     def test_stats(self):
         r = self.say(action='stats')
-        self.assertIn('Aaj', r['messages'][0])
+        self.assertIn('Today', r['messages'][0])
+
+    def test_suggest_best_segment(self):
+        r = self.say(action='suggest')
+        self.assertIn('Lucknow', ' '.join(r['messages']))
+        self.assertEqual(r['chips'][0]['set'], {'category': 'g:Software & IT', 'state': 'Uttar Pradesh', 'city': 'Lucknow'})
+
+    @mock.patch('scraper.assistant._extract_ai', return_value=None)
+    @mock.patch('scraper.ai_service._generate', return_value=('Target **Software & IT** in Lucknow first.', None, {}))
+    def test_free_question_is_answered_by_ai(self, gen, _ai):
+        r = self.say(message='which segment converts better for chat software?')
+        self.assertIn('Software & IT', r['messages'][0])
+
+    @mock.patch('scraper.ai_service._generate', return_value=('SUBJECT: Hello {{short_name}}\nBODY:\n<p>Hi</p>', None, {'provider': 'gemini'}))
+    def test_ai_write_creates_and_selects_a_template(self, gen):
+        st = {'category': 'g:Software & IT', 'state': 'Uttar Pradesh', 'city': 'Lucknow', 'count': 2, 'active': True}
+        r = self.say(state=st, action='ai_write')
+        tpl = EmailTemplate.objects.get(id=r['state']['template_id'])
+        self.assertTrue(tpl.name.startswith('AI · Software & IT · Lucknow'))
+        self.assertIsNotNone(r['card'])                                   # straight to the summary

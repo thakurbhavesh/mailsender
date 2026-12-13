@@ -567,7 +567,7 @@ def email_history(request):
         'failed': every.filter(status='failed').count(),
         'queued': every.filter(status='queued').count(),
         'tests': EmailLog.objects.filter(is_test=True).count(),
-        'all': every.count(),
+        'all': EmailLog.objects.count(),          # the All tab lists test sends too
         'open_rate': round(100 * opened / sent) if sent else 0,
         'click_rate': round(100 * clicked / sent) if sent else 0,
     }

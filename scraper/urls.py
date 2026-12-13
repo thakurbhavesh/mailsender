@@ -56,6 +56,7 @@ urlpatterns = [
     path('email/integrations/ai/models/', marketer_views.ai_models, name='email_ai_models'),
     path('email/ai/draft/', marketer_views.ai_draft, name='email_ai_draft'),
     path('email/test/send/', marketer_views.send_test, name='email_send_test'),
+    path('email/history/live/', marketer_views.history_live, name='email_history_live'),
     path('email/history/<int:log_id>/status/', marketer_views.log_status, name='email_log_status'),
     path('email/settings/', marketer_views.settings_page, name='email_settings'),
     path('email/help/', marketer_views.help_page, name='email_help'),

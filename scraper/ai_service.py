@@ -415,3 +415,40 @@ def rule_group(raw):
         if any(w in text for w in words):
             return group
     return 'Other'
+
+
+PRODUCT_BRIEF = ('TheChatNest — a private, self-hostable team chat for Indian businesses: messaging, video meetings with '
+                 'AI-written notes, encrypted file sharing, 26 built-in AI tools (Catch-Me-Up, Smart Reply, Tone Adjuster), '
+                 'Hindi/English/Hinglish support, AES-256-GCM encryption at rest (not end-to-end), runs on our cloud, '
+                 'on-premise or air-gapped. Plans from ₹149 per user per month; 14-day trial with no card.')
+
+
+def draft_template(goal='', tone='friendly and professional', product='', audience=''):
+    """Write an email template with merge fields. Returns (subject, body_html, error, usage)."""
+    prompt = f"""You write B2B cold emails for Indian small and mid-sized businesses.
+
+What we sell: {product or PRODUCT_BRIEF}
+Who receives it: {audience or 'business owners and team leads'}
+Goal of this email: {goal or 'first email introducing the product and asking for a short call'}
+Tone: {tone}
+
+Rules:
+- Under 130 words. One clear call to action. No hype, no "Dear Sir/Madam", no spam words (free!!!, urgent, guaranteed).
+- Personalise with these merge fields exactly as written: {{{{short_name}}}} (the company), {{{{category}}}}, {{{{city}}}}.
+- Do not invent statistics, prices or customer names beyond what is given above.
+- Body is simple HTML: <p> paragraphs, optional <ul><li>, <strong> for 1-2 key phrases. No <html>, <head> or <style>.
+- Include one link to https://thechatnest.com as the call to action.
+
+Reply in exactly this format:
+SUBJECT: <under 55 characters>
+BODY:
+<the HTML>"""
+    text, err, usage = _generate(prompt, kind='email_write')
+    if err:
+        return '', '', err, None
+    subject, body = '', text
+    if 'SUBJECT:' in text and 'BODY:' in text:
+        subject = text.split('SUBJECT:', 1)[1].split('BODY:', 1)[0].strip()
+        body = text.split('BODY:', 1)[1].strip()
+    body = body.strip().removeprefix('```html').removeprefix('```').removesuffix('```').strip()
+    return subject[:200], body, None, usage

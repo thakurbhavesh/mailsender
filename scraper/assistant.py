@@ -1,4 +1,4 @@
-"""Chat assistant that builds and sends an email campaign one question at a time.
+"""Campaign Assistant: plan, test and send an email campaign in a chat.
 
 The browser keeps the conversation state (category, state, city, count,
 template) and posts it back with each message. The server never trusts it:
@@ -6,33 +6,39 @@ every option is checked against real data, the recipient list is rebuilt with
 the same filter as Leads & Send, and nothing is sent without an explicit
 "send" action from a button.
 
-Free text ("lucknow ki software companies ko 50 mail bhejo") goes to the
-configured AI (Gemini or Groq) to pull out the slots; if the AI is down a
-keyword matcher does the same job less cleverly.
+AI (Gemini or Groq, whichever is configured first) is used for three things:
+reading free text into the form, answering questions with the account's real
+numbers, and writing a fresh email for a segment. Every path also works
+without AI, using keyword matching and data-only suggestions.
 """
 import json
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import timedelta
 
+from django.db.models import Avg, Count
 from django.http import JsonResponse, QueryDict
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .categories import category_options
-from .models import EmailAccount, EmailLog, EmailTemplate, Place
+from .models import CategoryGroup, EmailLog, EmailTemplate, Place, lead_short_name
 
 ANY = '*'
 STEPS = ['category', 'state', 'city', 'count', 'template']
 
-# Best first email per category group (template names from chatnest_templates.py).
+# Best first email per category group (names from chatnest_templates.py).
 RECOMMEND = [
-    (('software', ' it'), 'CN 1 · Intro — Software & IT'),
-    (('marketing', 'design', 'advertis'), 'CN 1 · Intro — Agencies & Design'),
+    (('software', ' it', 'technology'), 'CN 1 · Intro — Software & IT'),
+    (('marketing', 'design', 'advertis', 'media'), 'CN 1 · Intro — Agencies & Design'),
     (('education',), 'CN 1 · Intro — Education'),
     (('finance', 'legal', 'business services', 'consult'), 'CN 1 · Intro — Finance, Legal & Services'),
 ]
+
+MENU = [{'label': 'Start a campaign', 'action': 'start', 'primary': True},
+        {'label': 'Suggest the best segment', 'action': 'suggest'},
+        {'label': "Today's report", 'action': 'stats'}]
 
 
 # ─────────────────────────────── helpers ───────────────────────────────
@@ -58,6 +64,12 @@ def _label_cat(v):
     return 'All categories' if v in (None, '', ANY) else v[2:]
 
 
+def _where(st):
+    if st.get('state') in (None, '', ANY):
+        return 'All of India'
+    return st['state'] if st.get('city') in (None, '', ANY) else f"{st['city']}, {st['state']}"
+
+
 def _templates():
     return list(EmailTemplate.objects.filter(is_active=True).order_by('name'))
 
@@ -68,7 +80,7 @@ def _recommended_template(st):
     for words, name in RECOMMEND:
         if any(w in cat for w in words) and name in names:
             return names[name]
-    return names.get('CN 1 · Intro — Any business') or (next(iter(names.values()), None))
+    return names.get('CN 1 · Intro — Any business') or next(iter(names.values()), None)
 
 
 def _account():
@@ -85,7 +97,7 @@ def _reply(texts, chips=None, state=None, card=None, done=False):
 
 
 # ─────────────────────────── understanding text ──────────────────────────
-def _options(st):
+def _options():
     groups, _ = category_options(Place.objects.exclude(email=''))
     places = Place.objects.exclude(email='').exclude(state='')
     states = Counter(places.values_list('state', flat=True))
@@ -111,14 +123,16 @@ templates: {json.dumps(opts['templates'], ensure_ascii=False)}
 Message: {json.dumps(message, ensure_ascii=False)}
 
 Reply with ONLY this JSON:
-{{"intent": "campaign" | "stats" | "help" | "other",
+{{"intent": "campaign" | "suggest" | "stats" | "help" | "question",
   "category": <category or "*" for all categories or null>,
   "state": <state or "*" for all of India or null>,
   "city": <city or "*" for the whole state or null>,
   "count": <whole number, or "all", or null>,
   "template": <template or null>}}
-Rules: "campaign" = they want to send emails. Map words like "IT companies" to the closest category,
-"UP" to "Uttar Pradesh", "Bangalore" to "Bengaluru". Never invent values that are not in the lists."""
+Intents: "campaign" = they want to send emails now. "suggest" = they ask whom to target / which segment is best.
+"stats" = numbers, opens, clicks, results. "help" = what can you do. "question" = anything else.
+Map words like "IT companies" to the closest category, "UP" to "Uttar Pradesh", "Bangalore" to "Bengaluru".
+Never invent values that are not in the lists."""
     text, err, _ = _generate(prompt, kind='assistant')
     if err or not text:
         return None
@@ -131,25 +145,27 @@ Rules: "campaign" = they want to send emails. Map words like "IT companies" to t
 
 def _extract_keywords(message, opts):
     low = ' ' + message.lower() + ' '
-    out = {'intent': 'other'}
-    if re.search(r'mail|email|bhej|send|campaign|bulk', low):
+    out = {'intent': 'question'}
+    if re.search(r'suggest|best segment|kisko|whom|target|recommend', low):
+        out['intent'] = 'suggest'
+    elif re.search(r'mail|email|bhej|send|campaign|bulk', low):
         out['intent'] = 'campaign'
-    elif re.search(r'stat|report|kitn|open|click|result|dashboard', low):
+    elif re.search(r'stat|report|kitn|open|click|result', low):
         out['intent'] = 'stats'
-    elif re.search(r'help|kya kar|madad|how', low):
+    elif re.search(r'^\s*(help|hi|hello|hey|namaste)\b|kya kar sak|what can you', low):
         out['intent'] = 'help'
     for c in opts['categories']:
-        if any(w and w in low for w in re.split(r'[ &/]+', c.lower()) if len(w) > 3):
+        if any(len(w) > 3 and w in low for w in re.split(r'[ &/]+', c.lower())):
             out['category'] = c
             break
     for s in opts['states']:
         if s.lower() in low:
             out['state'] = s
     for c in opts['cities']:
-        if f' {c.lower()} ' in low or f' {c.lower()}' in low:
+        if f' {c.lower()}' in low:
             out['city'] = c
             break
-    if re.search(r'\b(all|sab|sabko|saare|sabhi)\b', low):
+    if re.search(r'\b(all|sab|sabko|saare|sabhi|everyone)\b', low):
         out['count'] = 'all'
     n = re.search(r'\b(\d{1,4})\b', low)
     if n:
@@ -160,9 +176,8 @@ def _extract_keywords(message, opts):
 def _merge(st, found, opts):
     """Copy only values that really exist into the state."""
     lc = lambda xs: {x.lower(): x for x in xs}
-    cats, states = lc(opts['categories']), lc(opts['states'])
+    cats, states, tpls = lc(opts['categories']), lc(opts['states']), lc(opts['templates'])
     cities = {c.lower(): (c, s) for c, s in opts['cities'].items()}
-    tpls = lc(opts['templates'])
     v = found.get('category')
     if v == ANY:
         st['category'] = ANY
@@ -177,8 +192,7 @@ def _merge(st, found, opts):
     if v == ANY:
         st['city'] = ANY
     elif isinstance(v, str) and v.lower() in cities:
-        city, state = cities[v.lower()]
-        st['city'], st['state'] = city, state
+        st['city'], st['state'] = cities[v.lower()]
     v = found.get('count')
     if v == 'all' or (isinstance(v, int) and v > 0) or (isinstance(v, str) and v.isdigit()):
         st['count'] = 'all' if v == 'all' else int(v)
@@ -190,21 +204,21 @@ def _merge(st, found, opts):
 
 # ─────────────────────────────── questions ───────────────────────────────
 def _ask(st):
-    """Return the reply for the first slot that is still empty, or the summary card."""
+    """Ask for the first missing slot, or show the summary card."""
     if not st.get('category'):
         groups, _ = category_options(Place.objects.exclude(email=''))
         chips = [{'label': f'{g} · {n}', 'set': {'category': 'g:' + g}} for g, n in groups[:10]]
         chips.append({'label': 'All categories', 'set': {'category': ANY}})
-        return _reply(['Kis **category** ko mail bhejna hai?'], chips, st)
+        return _reply(['Which **category** would you like to target?'], chips, st)
 
     if not st.get('state'):
         rows = Counter(_leads(st, with_city=False).exclude(state='').values_list('state', flat=True))
         if not rows:
-            return _reply([f'**{_label_cat(st["category"])}** mein abhi koi nayi lead nahi bachi jise mail na gaya ho.'],
-                          [{'label': 'Doosri category chuno', 'set': {'category': ''}}], st)
+            return _reply([f'Every lead in **{_label_cat(st["category"])}** has already been emailed.'],
+                          [{'label': 'Choose another category', 'set': {'category': ''}}], st)
         chips = [{'label': f'{s} · {n}', 'set': {'state': s}} for s, n in rows.most_common(10)]
-        chips.append({'label': f'Poora India · {sum(rows.values())}', 'set': {'state': ANY, 'city': ANY}})
-        return _reply(['Kaunsa **state**?'], chips, st)
+        chips.append({'label': f'All of India · {sum(rows.values())}', 'set': {'state': ANY, 'city': ANY}})
+        return _reply(['Which **state**?'], chips, st)
 
     if st.get('state') == ANY:
         st['city'] = ANY
@@ -212,33 +226,32 @@ def _ask(st):
         rows = Counter(_leads(st, with_city=False).exclude(city='').values_list('city', flat=True))
         total = _leads(st, with_city=False).count()
         chips = [{'label': f'{c} · {n}', 'set': {'city': c}} for c, n in rows.most_common(10)]
-        chips.insert(0, {'label': f'Poora {st["state"]} · {total}', 'set': {'city': ANY}})
-        return _reply(['Kaunsa **city**? (ya poora state)'], chips, st)
+        chips.insert(0, {'label': f'All of {st["state"]} · {total}', 'set': {'city': ANY}})
+        return _reply(['Which **city**? You can also take the whole state.'], chips, st)
 
     total = _leads(st).count()
     if total == 0:
-        return _reply(['Is filter mein koi nayi lead nahi mili.'],
-                      [{'label': 'City badlo', 'set': {'city': ''}}, {'label': 'State badlo', 'set': {'state': '', 'city': ''}},
-                       {'label': 'Category badlo', 'set': {'category': '', 'state': '', 'city': ''}}], st)
+        return _reply(['No new leads match this selection.'],
+                      [{'label': 'Change city', 'set': {'city': ''}}, {'label': 'Change state', 'set': {'state': '', 'city': ''}},
+                       {'label': 'Change category', 'set': {'category': '', 'state': '', 'city': ''}}], st)
 
     acc = _account()
     quota = acc.quota_remaining if acc else 0
     if not st.get('count'):
-        nums = [n for n in (10, 25, 50, 100) if n < total]
-        chips = [{'label': f'{n} leads', 'set': {'count': n}} for n in nums]
-        chips.append({'label': f'Sab {total}', 'set': {'count': 'all'}})
-        note = f' Aaj {acc.email} se **{quota}** aur mail ja sakte hain.' if acc else ''
-        return _reply([f'**{total}** nayi leads mili (har email ek hi baar). **Kitno** ko bhejna hai?{note}',
-                       'Best score wali leads pehle jayengi.'], chips, st)
+        chips = [{'label': f'{n} leads', 'set': {'count': n}} for n in (10, 25, 50, 100) if n < total]
+        chips.append({'label': f'All {total}', 'set': {'count': 'all'}})
+        limit = f' You can send **{quota}** more today from {acc.email}.' if acc else ''
+        return _reply([f'**{total}** new leads match — each address counted once. **How many** should receive this?{limit}',
+                       'Highest-scoring leads go first.'], chips, st)
 
     if not st.get('template_id'):
         rec = _recommended_template(st)
-        tpls = _templates()
         chips = []
         if rec:
-            chips.append({'label': f'⭐ {rec.name}', 'set': {'template_id': rec.id}})
-        chips += [{'label': t.name, 'set': {'template_id': t.id}} for t in tpls if not rec or t.id != rec.id][:9]
-        return _reply(['Kaunsa **template**? ⭐ wala is category ke liye sabse sahi hai.'], chips, st)
+            chips.append({'label': f'★ {rec.name}', 'set': {'template_id': rec.id}, 'primary': True})
+        chips.append({'label': '✨ Write a new email with AI', 'action': 'ai_write'})
+        chips += [{'label': t.name, 'set': {'template_id': t.id}} for t in _templates() if not rec or t.id != rec.id][:8]
+        return _reply(['Which **template**? The ★ one is the best match for this category.'], chips, st)
 
     return _summary(st, total, acc)
 
@@ -249,29 +262,31 @@ def _summary(st, total, acc):
         st['template_id'] = None
         return _ask(st)
     n = total if st['count'] == 'all' else min(int(st['count']), total)
-    from .models import lead_short_name
-    sample = [lead_short_name(n) for n in _leads(st).values_list('name', flat=True)[:3]]
-    where = 'Poora India' if st['state'] == ANY else (st['state'] if st['city'] == ANY else f"{st['city']}, {st['state']}")
+    first = _leads(st).first()
+    sample = [lead_short_name(x) for x in _leads(st).values_list('name', flat=True)[:3]]
     quota = acc.quota_remaining if acc else 0
+    sendable = min(n, quota) if acc else 0
     card = {
-        'rows': [['Category', _label_cat(st['category'])], ['Location', where], ['Leads', f'{n} (best score first, new only)'],
-                 ['Template', tpl.name], ['From', acc.email if acc else '— no account —'],
-                 ['Today left', f'{quota} emails']],
+        'rows': [['Category', _label_cat(st['category'])], ['Location', _where(st)],
+                 ['Recipients', f'{n} new leads, best score first'], ['Template', tpl.name],
+                 ['From', acc.email if acc else 'No sending account'], ['Daily limit', f'{quota} left today']],
         'sample': sample,
-        'warn': (f'Aaj ki limit ki wajah se sirf {quota} jayenge, baaki kal.' if acc and n > quota else
-                 ('Pehle Integrations mein Gmail account jodo.' if not acc else '')),
+        'warn': ('Add a Gmail account in Integrations before sending.' if not acc else
+                 f'Only {quota} can go today because of the daily limit; the rest stay for tomorrow.' if n > quota else ''),
     }
-    chips = [{'label': f'🚀 Send to {min(n, quota) if acc else 0} leads', 'action': 'send', 'primary': True},
-             {'label': '🧪 Pehle mujhe test bhejo', 'action': 'test'},
-             {'label': '✏️ Kuch badlo', 'action': 'edit'},
+    preview = reverse('email_template_preview', args=[tpl.id]) + (f'?place={first.id}' if first else '')
+    chips = [{'label': f'Send to {sendable} leads', 'action': 'send', 'primary': True},
+             {'label': 'Send me a test first', 'action': 'test'},
+             {'label': 'Preview email', 'href': preview},
+             {'label': 'Edit', 'action': 'edit'},
              {'label': 'Cancel', 'action': 'reset'}]
-    if not acc or quota <= 0:
+    if not sendable:
         chips = chips[1:]
-    return _reply(['Ye raha campaign — check karke bhejo:'], chips, st, card=card)
+    return _reply(['Here is your campaign. Please review it before sending.'], chips, st, card=card)
 
 
 # ─────────────────────────────── actions ───────────────────────────────
-def _do_send(request, st):
+def _do_send(st):
     from .email_views import queue_campaign
     acc = _account()
     tpl = EmailTemplate.objects.filter(id=st.get('template_id'), is_active=True).first()
@@ -282,18 +297,19 @@ def _do_send(request, st):
         ids = ids[:int(st['count'])]
     r = queue_campaign(acc, ids, tpl.id, throttle=2)
     if not r['queued']:
-        return _reply([f'Aaj {acc.email} ki limit poori ho gayi hai. Integrations mein doosra Gmail jodo ya kal bhejo.'], state={})
-    extra = []
+        return _reply([f'{acc.email} has reached today’s sending limit. Add another Gmail account in Integrations, or send tomorrow.'],
+                      MENU, {})
+    notes = []
     if r['dupes']:
-        extra.append(f"{r['dupes']} duplicate address skip kiye")
+        notes.append(f"{r['dupes']} duplicate address{'es' if r['dupes'] != 1 else ''} skipped")
     if r['over']:
-        extra.append(f"{r['over']} kal ke liye bache")
+        notes.append(f"{r['over']} held for tomorrow")
     mins = max(1, round(r['queued'] * 2.5 / 60))
-    return _reply([f"🚀 **{r['queued']}** mail bhejna shuru! Har 2 second mein ek — lagbhag {mins} min lagenge."
-                   + (f" ({', '.join(extra)})" if extra else ''),
-                   f"Opens aur clicks [Email History]({reverse('email_history')}) mein dikhenge."],
-                  [{'label': '📨 Email History kholo', 'href': reverse('email_history')},
-                   {'label': '➕ Ek aur campaign', 'action': 'reset'}], {}, done=True)
+    return _reply([f"Campaign started: **{r['queued']}** emails are going out, one every 2 seconds (about {mins} min)."
+                   + (f" {'; '.join(notes).capitalize()}." if notes else ''),
+                   'Opens and clicks appear live in Email History.'],
+                  [{'label': 'Open Email History', 'href': reverse('email_history'), 'primary': True},
+                   {'label': 'Start another campaign', 'action': 'reset'}], {}, done=True)
 
 
 def _do_test(request, st):
@@ -302,40 +318,128 @@ def _do_test(request, st):
     tpl = EmailTemplate.objects.filter(id=st.get('template_id'), is_active=True).first()
     to = request.user.email or (acc.email if acc else '')
     if not (acc and tpl and to):
-        return _reply(['Test ke liye Settings mein apna email daalo aur ek Gmail account jodo.'], state=st)
+        return _reply(['To send a test, add your email in Settings and connect a Gmail account in Integrations.'], state=st)
     lead = _leads(st).first()
     log = send_test_copy(acc, tpl, to, place=lead)
     if log.status != 'sent':
-        return _reply([f'Test nahi gaya: {log.error_message}'], state=st)
-    chips = [{'label': '🚀 Ab sabko bhejo', 'action': 'send', 'primary': True},
-             {'label': '👀 Test ka report', 'href': reverse('email_log_detail', args=[log.id])},
-             {'label': '✏️ Kuch badlo', 'action': 'edit'}]
-    return _reply([f'🧪 Test **{to}** par bhej diya{f" ({lead.name} ke naam se)" if lead else ""}. '
-                   'Inbox mein kholo aur button dabao — open/click report mein turant dikhega.'], chips, st)
+        return _reply([f'The test could not be sent: {log.error_message}'], state=st)
+    return _reply([f'Test sent to **{to}**' + (f', personalised as {lead_short_name(lead.name)}' if lead else '') + '.',
+                   'Open it and click the button — the report updates within seconds.'],
+                  [{'label': 'Send the campaign now', 'action': 'send', 'primary': True},
+                   {'label': 'View test report', 'href': reverse('email_log_detail', args=[log.id])},
+                   {'label': 'Edit', 'action': 'edit'}], st)
+
+
+def _do_ai_write(st):
+    """Draft a fresh email for the chosen segment and save it as a template."""
+    from .ai_service import draft_template
+    from .chatnest_templates import _shell
+    cat, where = _label_cat(st.get('category')), _where(st)
+    subject, body, err, usage = draft_template(
+        goal=f'first email to {cat} businesses in {where}, asking for a short demo of TheChatNest',
+        audience=f'{cat} businesses in {where}')
+    if err or not body:
+        return _reply([f'AI could not write the email right now ({(err or "empty reply")[:120]}). Pick a ready template instead.'],
+                      [{'label': 'Show templates', 'set': {'template_id': None}}], st)
+    name = f'AI · {cat} · {where} · {timezone.localdate():%d %b}'[:100]
+    tpl = EmailTemplate.objects.create(name=name, subject=subject or 'An idea for {{short_name}}',
+                                       body_html=_shell(body), description=f'Written by AI for {cat} in {where}',
+                                       is_active=True)
+    st['template_id'] = tpl.id
+    provider = 'Groq' if (usage or {}).get('provider') == 'groq' else 'Gemini'
+    data = json.loads(_ask(st).content)
+    data['messages'] = [f'{provider} wrote a new email and saved it as **{name}**. Subject: *{subject}*',
+                        'Open “Preview email” to read it before sending — you can edit it any time in Templates.'] + data['messages']
+    return JsonResponse(data)
+
+
+def _segments(limit=3):
+    """Best untouched segments: (group, state, city) with many new leads and high scores."""
+    groups = dict(CategoryGroup.objects.values_list('raw', 'group'))
+    rows = (_leads({}, with_city=False).exclude(city='').order_by()
+            .values('category', 'state', 'city').annotate(n=Count('id'), score=Avg('lead_score')))
+    agg = defaultdict(lambda: [0, 0.0])
+    for r in rows:
+        g = groups.get(r['category'])
+        if not g or g == 'Other':
+            continue
+        a = agg[(g, r['state'], r['city'])]
+        a[1] = (a[1] * a[0] + (r['score'] or 0) * r['n']) / (a[0] + r['n'])
+        a[0] += r['n']
+    ranked = sorted(agg.items(), key=lambda kv: kv[1][0] * (kv[1][1] / 100 + .5), reverse=True)
+    return [(g, s, c, n, round(sc)) for (g, s, c), (n, sc) in ranked[:limit]]
+
+
+def _suggest():
+    segs = _segments()
+    if not segs:
+        return _reply(['Every segment has already been emailed — time to add new leads.'], MENU)
+    lines = [f'{i}. **{g}** in **{c}** — {n} new leads, average score {sc}' for i, (g, s, c, n, sc) in enumerate(segs, 1)]
+    chips = [{'label': f'{g} · {c} · {n}', 'set': {'category': 'g:' + g, 'state': s, 'city': c}, 'primary': i == 0}
+             for i, (g, s, c, n, sc) in enumerate(segs)]
+    return _reply(['Best segments to email next, based on untouched leads and their quality:'] + lines
+                  + ['Pick one and I will set up the rest.'], chips, {'active': True})
 
 
 def _stats():
     now = timezone.now()
     base = EmailLog.objects.filter(is_test=False, status='sent')
+
     def nums(since):
         q = base.filter(sent_at__gte=since)
         sent = q.count()
         op, cl = q.filter(opened_count__gt=0).count(), q.filter(clicked_count__gt=0).count()
         return sent, op, cl, (round(100 * op / sent) if sent else 0)
-    t = nums(now.replace(hour=0, minute=0, second=0, microsecond=0))
+    t = nums(timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0))
     w = nums(now - timedelta(days=7))
     new = Place.objects.exclude(email='').exclude(email__in=base.values('to_email')).values('email').distinct().count()
-    return _reply([f'📊 **Aaj:** {t[0]} bheje · {t[1]} khule · {t[2]} click',
-                   f'**Pichhle 7 din:** {w[0]} bheje · {w[1]} khule ({w[3]}%) · {w[2]} click',
-                   f'**{new}** email address abhi tak ek baar bhi mail nahi hue.'],
-                  [{'label': '✉️ Mail bhejo', 'action': 'start'}, {'label': 'Dashboard', 'href': reverse('email_dashboard')}])
+    tests = EmailLog.objects.filter(is_test=True, sent_at__gte=now - timedelta(days=7))
+    tline = (f'Test emails this week: {tests.count()} sent, {tests.filter(opened_count__gt=0).count()} opened, '
+             f'{tests.filter(clicked_count__gt=0).count()} clicked.') if tests.exists() else ''
+    return _reply([f'**Today:** {t[0]} sent · {t[1]} opened · {t[2]} clicked',
+                   f'**Last 7 days:** {w[0]} sent · {w[1]} opened ({w[3]}%) · {w[2]} clicked',
+                   f'**{new}** email addresses have not been contacted yet.', tline],
+                  [{'label': 'Start a campaign', 'action': 'start', 'primary': True},
+                   {'label': 'Open dashboard', 'href': reverse('email_dashboard')}])
 
 
-HELP = ['Main campaign banane mein madad karta hoon. Bas likho, jaise:',
-        '• *"mail bhejo"* — main category, state, city, kitne, template poochhunga',
-        '• *"Lucknow ki software companies ko 50 mail bhejo"* — sab ek saath',
-        '• *"aaj kitne open hue"* — report',
-        'Bhejne se pehle hamesha summary dikhaunga, aur aap test bhi le sakte ho.']
+def _answer(message):
+    """Answer a free question with the account's real numbers as context."""
+    from .ai_service import PRODUCT_BRIEF, _generate
+    base = EmailLog.objects.filter(is_test=False, status='sent')
+    sent = base.count()
+    acc = _account()
+    ctx = {
+        'emails_sent_total': sent,
+        'open_rate_pct': round(100 * base.filter(opened_count__gt=0).count() / sent) if sent else 0,
+        'click_rate_pct': round(100 * base.filter(clicked_count__gt=0).count() / sent) if sent else 0,
+        'leads_with_email': Place.objects.exclude(email='').values('email').distinct().count(),
+        'best_untouched_segments': [f'{g} in {c}, {s}: {n} leads' for g, s, c, n, _ in _segments(5)],
+        'active_templates': [t.name for t in _templates()][:25],
+        'daily_gmail_limit_left': acc.quota_remaining if acc else 0,
+    }
+    prompt = f"""You are the Campaign Assistant inside LeadHunt, an email outreach tool used to sell this product:
+{PRODUCT_BRIEF}
+
+Live account data (trust only this, do not invent numbers): {json.dumps(ctx, ensure_ascii=False)}
+
+The user asks: {json.dumps(message, ensure_ascii=False)}
+
+Answer as a sharp, professional email-marketing advisor. Reply in the same language the user wrote in
+(English, Hindi or Hinglish). At most 90 words. Use **bold** for key numbers. No headings.
+If they want to send emails, tell them to press "Start a campaign". Never claim to have sent anything."""
+    text, err, _ = _generate(prompt, kind='assistant')
+    if err or not text:
+        return None
+    return text.strip()[:1200]
+
+
+HELP = ['I can plan, test and send email campaigns for you. Try:',
+        '• *"Start a campaign"* — I will ask for category, location, how many and which template',
+        '• *"Send 50 emails to IT companies in Lucknow"* — everything in one line',
+        '• *"Whom should I email next?"* — the best untouched segments',
+        '• *"How many opened today?"* — a quick report',
+        'You always see a summary first, and you can send yourself a test before the real send.']
 
 
 @require_POST
@@ -348,22 +452,25 @@ def assistant(request):
     action, message = data.get('action'), (data.get('message') or '').strip()[:500]
 
     if action == 'reset':
-        return _reply(['Theek hai. Kya karna hai?'], [{'label': '✉️ Mail bhejo', 'action': 'start'},
-                                                      {'label': '📊 Aaj ka report', 'action': 'stats'}], {})
+        return _reply(['How can I help?'], MENU, {})
     if action == 'start':
         return _ask({'active': True})
     if action == 'stats':
         return _stats()
+    if action == 'suggest':
+        return _suggest()
     if action == 'send':
-        return _do_send(request, st)
+        return _do_send(st)
     if action == 'test':
         return _do_test(request, st)
+    if action == 'ai_write':
+        return _do_ai_write(st)
     if action == 'edit':
-        chips = [{'label': f'Category: {_label_cat(st.get("category"))}', 'set': {'category': '', 'state': '', 'city': '', 'count': None}},
-                 {'label': f'Location', 'set': {'state': '', 'city': '', 'count': None}},
-                 {'label': f'Kitne: {st.get("count")}', 'set': {'count': None}},
+        chips = [{'label': f'Category · {_label_cat(st.get("category"))}', 'set': {'category': '', 'state': '', 'city': '', 'count': None}},
+                 {'label': f'Location · {_where(st)}', 'set': {'state': '', 'city': '', 'count': None}},
+                 {'label': f'Recipients · {st.get("count")}', 'set': {'count': None}},
                  {'label': 'Template', 'set': {'template_id': None}}]
-        return _reply(['Kya badalna hai?'], chips, st)
+        return _reply(['What would you like to change?'], chips, st)
     if isinstance(data.get('set'), dict):
         for k, v in data['set'].items():
             if k in STEPS + ['template_id']:
@@ -374,18 +481,22 @@ def assistant(request):
         return _ask(st)
 
     if not message:
-        return _reply(HELP, [{'label': '✉️ Mail bhejo', 'action': 'start'}, {'label': '📊 Aaj ka report', 'action': 'stats'}], st)
+        return _reply(['Hello! I am your Campaign Assistant.'] + HELP[:1], MENU, st)
 
-    opts = _options(st)
+    opts = _options()
     found = _extract_ai(message, opts) or _extract_keywords(message, opts)
     intent = found.get('intent')
-    if intent == 'stats' and not st.get('active'):
+    if intent == 'stats':
         return _stats()
+    if intent == 'suggest':
+        return _suggest()
     if intent == 'help':
-        return _reply(HELP, [{'label': '✉️ Mail bhejo', 'action': 'start'}], st)
-    if intent == 'campaign' or st.get('active'):
+        return _reply(HELP, MENU, st)
+    if intent == 'campaign' or (st.get('active') and any(found.get(k) for k in ('category', 'state', 'city', 'count', 'template'))):
         st = _merge(st, found, opts)
         st['active'] = True
         return _ask(st)
-    return _reply(['Main abhi sirf mail campaign aur report mein madad kar sakta hoon.'] + HELP[1:3],
-                  [{'label': '✉️ Mail bhejo', 'action': 'start'}, {'label': '📊 Aaj ka report', 'action': 'stats'}], st)
+    answer = _answer(message)
+    if answer:
+        return _reply([answer], MENU + ([{'label': 'Continue my campaign', 'set': {}}] if st.get('active') else []), st)
+    return _reply(['I could not reach the AI to answer that. Here is what I can do right away:'] + HELP[1:5], MENU, st)
