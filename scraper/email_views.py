@@ -125,6 +125,12 @@ def template_list(request):
 
 
 _TEMPLATE_ICONS = [
+    (('about',), '💬'),
+    (('features',), '✨'),
+    (('why',), '🏆'),
+    (('security', 'privacy'), '🛡️'),
+    (('checks',), '🔑'),
+    (('language',), '🌐'),
     (('software', ' it'), '💻'),
     (('agenc', 'design'), '🎨'),
     (('education', 'school', 'college'), '🎓'),

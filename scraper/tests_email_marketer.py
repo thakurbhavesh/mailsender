@@ -101,7 +101,7 @@ class EmailMarketerTests(TestCase):
         from django.core.management import call_command
         call_command('seed_chatnest_templates', verbosity=0)
         call_command('seed_chatnest_templates', verbosity=0)
-        self.assertEqual(EmailTemplate.objects.filter(name__startswith='CN').count(), 11)
+        self.assertEqual(EmailTemplate.objects.filter(name__startswith='CN').count(), 18)
         self.assertEqual(EmailSequence.objects.filter(name__startswith='TheChatNest').count(), 1)
         tpl = EmailTemplate.objects.get(name='CN 1 · Intro — Software & IT')
         subject, body = tpl.render(self.fresh)
