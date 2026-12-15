@@ -3,7 +3,7 @@
     const rows = [...document.querySelectorAll('[data-camp][data-live]')];
     if (!rows.length) return;
     const ST = { sending: ['sending', '<i></i>Sending'], scheduled: ['sched', 'Scheduled'], paused: ['limit', 'Waiting · daily limit'],
-                 held: ['held', 'Paused'], cancelled: ['off', 'Cancelled'], sent: ['done', 'Completed'] };
+                 held: ['held', 'Paused'], testing: ['sched', 'A/B test · waiting'], cancelled: ['off', 'Cancelled'], sent: ['done', 'Completed'] };
     const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
     async function tick() {
         if (document.hidden) return;

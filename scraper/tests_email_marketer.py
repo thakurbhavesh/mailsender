@@ -753,7 +753,8 @@ class RepliesFollowupJunkCompareTests(TestCase):
         self.assertEqual(log.id, self.l1.id)
         self.l1.refresh_from_db(); self.p1.refresh_from_db(); self.enr.refresh_from_db()
         self.assertIsNotNone(self.l1.replied_at)
-        self.assertEqual(self.p1.lead_status, 'replied')
+        self.assertEqual((self.l1.reply_intent, self.p1.lead_status), ('interested', 'interested'))
+        self.assertIn('demo', self.l1.reply_draft)
         self.assertEqual(self.enr.status, 'stopped')
         self.assertIsNone(apply_reply(self.acc, 'one@co.test', ['<abc@example.com>'], timezone.now(), 'again'))
 
@@ -822,3 +823,103 @@ class RepliesFollowupJunkCompareTests(TestCase):
         self.assertIn('opens', d['expected'])
         self.assertTrue(any('last 7 days' in w['text'] for w in d['warnings']))   # both were mailed 3 days ago
         self.assertEqual(self.client.post('/email/ai/preflight/', {}).json()['ok'], False)
+
+
+@override_settings(ALLOWED_HOSTS=['testserver'])
+class AIFeatureTests(TestCase):
+    """Personal first line, reply intent + draft, A/B subject test, weekly report. AI is mocked off (rule fallbacks)."""
+    def setUp(self):
+        from unittest import mock
+        from .models import Campaign, EmailAccount
+        self.nogen = mock.patch('scraper.ai_features._generate', return_value=('', 'no ai', None))
+        self.nogen.start(); self.addCleanup(self.nogen.stop)
+        self.user = User.objects.create_user('ai', password='x')
+        CallerProfile.objects.create(user=self.user, role='email_marketer')
+        self.client.force_login(self.user)
+        job = ScrapeJob.objects.create(search_term='t')
+        self.places = [Place.objects.create(job=job, unique_key=f'k{i}', name=f'Shop {i}', email=f's{i}@co.test',
+                                            category='Bakery', address='MG Road, Pune, Maharashtra 411001')
+                       for i in range(6)]
+        self.acc = EmailAccount.objects.create(name='S', email='s@example.com', app_password='x' * 16, daily_limit=500)
+        self.tpl = EmailTemplate.objects.create(name='Intro', subject='Hello {{name}}', body_html='<p>Hi,</p><p>Body</p>')
+        self.Campaign = Campaign
+
+    def test_opening_fallback_cached_and_inserted(self):
+        from .ai_features import insert_opening, opening_line
+        p = self.places[0]
+        line = opening_line(p)
+        self.assertEqual(line, 'I was looking at bakery businesses in Pune, and Shop 0 stood out.')
+        p.refresh_from_db(); self.assertEqual(p.ai_opening, line)
+        self.assertEqual(insert_opening('<p>Hi,</p><p>Body</p>', 'X.'), '<p>Hi,</p><p>X.</p><p>Body</p>')
+        self.assertEqual(insert_opening('Hello {{opening}} bye', 'X.'), 'Hello X. bye')
+        r = self.client.post('/email/ai/opening/', {'place_id': p.id})
+        self.assertEqual(r.json()['line'], line)
+
+    def test_reply_rules_and_unsubscribe_suppresses(self):
+        from .ai_features import classify_reply
+        from .email_replies import apply_reply
+        from .models import Suppression
+        cases = {'What is the price for 20 users?': 'pricing', 'Not interested, thanks': 'not_interested',
+                 'Please remove me from your list': 'unsubscribe', 'Busy now, maybe next month': 'not_now',
+                 'Does it work on iPhone?': 'question', 'We posted on facebook': 'other',
+                 'Sounds good, book a demo': 'interested'}
+        for text, want in cases.items():
+            self.assertEqual(classify_reply(text)[0], want, text)
+        p = self.places[1]
+        EmailLog.objects.create(place=p, account=self.acc, to_email=p.email, subject='s', body_html='b',
+                                status='sent', sent_at=timezone.now() - timezone.timedelta(days=1))
+        log = apply_reply(self.acc, p.email, [], timezone.now(), 'Unsubscribe me please')
+        p.refresh_from_db()
+        self.assertEqual((log.reply_intent, p.lead_status), ('unsubscribe', 'rejected'))
+        self.assertTrue(Suppression.objects.filter(email__iexact=p.email).exists())
+        r = self.client.get(f'/email/history/{log.id}/')
+        self.assertContains(r, 'Unsubscribe')
+        self.assertEqual(self.client.post(f'/email/history/{log.id}/redraft/').status_code, 302)
+
+    def test_ab_split_sizes(self):
+        from .email_views import _ab_fields
+        self.assertEqual(_ab_fields(self.tpl, '', 100), {})
+        self.assertEqual(_ab_fields(self.tpl, 'Other', 10)['ab_test_count'], 10)
+        self.assertEqual(_ab_fields(self.tpl, 'Other', 60)['ab_test_count'], 20)
+        self.assertEqual(_ab_fields(self.tpl, 'Other', 500)['ab_test_count'], 100)
+
+    def test_ab_test_then_winner_goes_to_rest(self):
+        from unittest import mock
+        from . import email_service as es
+        ids = [p.id for p in self.places]
+        c = self.Campaign.objects.create(name='AB', account=self.acc, template=self.tpl, status='sending', throttle=0,
+                                         place_ids=ids, subject_a='Hello {{name}}', subject_b='Quick idea for {{name}}',
+                                         ab_test_count=4, personalize=True)
+        with mock.patch.object(es, '_send_via_smtp', return_value=(True, '', False)) as smtp:
+            es.run_campaign(c.id)
+        c.refresh_from_db()
+        self.assertEqual(c.status, 'testing')
+        logs = list(EmailLog.objects.filter(campaign=c).order_by('id'))
+        self.assertEqual([l.variant for l in logs], ['A', 'B', 'A', 'B'])
+        self.assertEqual(logs[1].subject, 'Quick idea for Shop 1')
+        self.assertIn('stood out', smtp.call_args_list[0][0][4])          # personal first line in the body
+        EmailLog.objects.filter(id=logs[1].id).update(opened_count=1)
+        self.Campaign.objects.filter(id=c.id).update(ab_decide_at=timezone.now())
+        with mock.patch.object(es, '_send_via_smtp', return_value=(True, '', False)):
+            es.process_campaigns()
+        c.refresh_from_db()
+        self.assertEqual((c.ab_winner, c.status), ('B', 'sent'))
+        rest = EmailLog.objects.filter(campaign=c, place_id__in=ids[4:])
+        self.assertEqual(sorted(l.subject for l in rest), ['Quick idea for Shop 4', 'Quick idea for Shop 5'])
+        self.assertEqual(self.client.get(f'/email/campaigns/{c.id}/').status_code, 200)
+
+    def test_weekly_report_build_and_page(self):
+        from .weekly_report import build, week_bounds
+        _, t0, _ = week_bounds()
+        when = t0 + timezone.timedelta(hours=30)
+        for i, p in enumerate(self.places):
+            EmailLog.objects.create(place=p, account=self.acc, to_email=p.email, subject='s', body_html='b',
+                                    status='sent', sent_at=when, opened_count=1 if i < 3 else 0)
+        rep = build(force=True)
+        self.assertEqual(rep.data['this']['sent'], 6)
+        self.assertEqual(rep.data['this']['open_rate'], 50.0)
+        self.assertEqual(len(rep.data['tips']), 3)
+        r = self.client.get('/email/reports/weekly/')
+        self.assertContains(r, 'What to do this week')
+        self.assertContains(self.client.get('/email/dashboard/'), 'Full weekly report')
+        self.assertEqual(self.client.post('/email/reports/weekly/refresh/').status_code, 302)

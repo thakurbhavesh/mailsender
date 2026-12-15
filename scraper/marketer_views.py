@@ -193,7 +193,9 @@ def email_dashboard(request):
     hour = timezone.localtime().hour
     greeting = 'Good Morning' if hour < 12 else 'Good Afternoon' if hour < 17 else 'Good Evening'
 
+    from .models import WeeklyReport
     return render(request, 'scraper/marketer/dashboard.html', {
+        'weekly': WeeklyReport.objects.first(),
         'greeting': greeting, 'name': name,
         'range_key': range_key, 'range_label': label, 'ranges': RANGES,
         'date_from': timezone.localtime(start, tz).date().isoformat(),
@@ -542,3 +544,53 @@ def history_live(request):
 def analyze_page(request):
     """Full-page Website Analyzer. The work is done by the assistant's analyse endpoint."""
     return render(request, 'scraper/marketer/analyze.html', {'domain': request.GET.get('domain', '')[:200]})
+
+
+# ════════════════════════════════════════════════════════════════
+# AI: personal first line preview, reply drafts, weekly report
+# ════════════════════════════════════════════════════════════════
+@require_POST
+def ai_opening_preview(request):
+    """The personal first line for one lead (generated once, then cached on the lead)."""
+    from .ai_features import opening_line
+    p = Place.objects.filter(id=request.POST.get('place_id') or 0).exclude(email='').first()
+    if not p:
+        return JsonResponse({'ok': False, 'error': 'Select at least one lead.'})
+    return JsonResponse({'ok': True, 'name': p.name, 'line': opening_line(p, refresh=request.POST.get('refresh') == '1')})
+
+
+@require_POST
+def reply_redraft(request, log_id):
+    """Re-read a reply and write a fresh answer."""
+    from .ai_features import classify_reply
+    log = get_object_or_404(EmailLog, id=log_id, replied_at__isnull=False)
+    log.reply_intent, log.reply_draft = classify_reply(log.reply_snippet, log.subject, log.to_name)
+    log.save(update_fields=['reply_intent', 'reply_draft'])
+    return redirect('email_log_detail', log_id=log.id)
+
+
+def weekly_report(request):
+    from .models import WeeklyReport
+    from .weekly_report import build
+    reports = list(WeeklyReport.objects.all()[:12])
+    if not reports:
+        reports = [build()]
+    pick = request.GET.get('week')
+    rep = next((r for r in reports if r.week_start.isoformat() == pick), reports[0])
+    d = rep.data
+    def delta(k):
+        a, b = d['this'].get(k, 0), d['prev'].get(k, 0)
+        return round(a - b, 1)
+    return render(request, 'scraper/marketer/weekly_report.html', {
+        'rep': rep, 'd': d, 'reports': reports,
+        'week_end': rep.week_start + timedelta(days=6),
+        'deltas': {k: delta(k) for k in ('sent', 'open_rate', 'click_rate', 'reply_rate', 'fail_rate')},
+    })
+
+
+@require_POST
+def weekly_report_refresh(request):
+    from .weekly_report import build
+    rep = build(force=True)
+    messages.success(request, f'Report for the week of {rep.week_start:%d %b} refreshed.')
+    return redirect('email_weekly_report')

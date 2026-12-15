@@ -141,7 +141,9 @@ def email_history(request):
     per_page = per_page if per_page in (10, 25, 50, 100) else 25
     paginator = Paginator(logs, per_page)
     page = paginator.get_page(request.GET.get('page'))
+    from .ai_features import INTENTS
     for l in page.object_list:
+        l.intent_label = ' '.join(reversed(INTENTS[l.reply_intent])) if l.reply_intent in INTENTS else ''
         # A test goes to you but is personalised as a lead: name the person who received it.
         l.display_name = l.to_email.split('@')[0] if (l.is_test or not l.to_name) else lead_short_name(l.to_name)
         l.as_lead = lead_short_name(l.to_name) if l.is_test and l.to_name else ''

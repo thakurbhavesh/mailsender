@@ -94,6 +94,21 @@
     .cd-chip { padding:3px 10px; border-radius:999px; background:rgba(99,102,241,.1); color:#4f46e5; font-weight:600; }
     .cd-clear { font-weight:700; color:var(--primary); text-decoration:none; }
     .cd-tip { margin:0 0 12px; padding:10px 14px; border-radius:10px; background:rgba(16,185,129,.08); font-size:13px; color:var(--text); }
+    .cd-abcard { margin-bottom:16px; }
+    .cd-ab { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    @media (max-width:800px) { .cd-ab { grid-template-columns:1fr; } }
+    .cd-abv { position:relative; padding:14px 16px; border-radius:14px; border:1.5px solid var(--border); }
+    .cd-abv.win { border-color:#10b981; background:rgba(16,185,129,.06); }
+    .cd-abv .tag { display:inline-grid; place-items:center; width:24px; height:24px; border-radius:7px; background:#eef2ff; color:#4338ca; font-weight:800; font-size:12px; }
+    .cd-abv .sub { font-weight:700; margin:8px 0 6px; font-size:14px; }
+    .cd-abv .nums { font-size:13px; } .cd-abv .nums b { font-size:18px; } .cd-abv .nums span { color:var(--text-muted); }
+    .cd-abv .bar { height:6px; border-radius:999px; background:var(--code-bg); margin-top:8px; overflow:hidden; }
+    .cd-abv .bar i { display:block; height:100%; background:#00b894; border-radius:999px; }
+    .cd-abv .badge { position:absolute; top:12px; right:12px; font-size:12px; font-weight:800; color:#059669; }
+    .intent { display:inline-flex; gap:4px; align-items:center; font-size:11.5px; font-weight:700; padding:2px 8px; border-radius:999px; background:var(--code-bg); margin-top:4px; }
+    .intent.interested, .intent.pricing { background:#dcfce7; color:#15803d; }
+    .intent.not_interested, .intent.unsubscribe { background:#fee2e2; color:#b91c1c; }
+    .intent.not_now { background:#fef3c7; color:#b45309; }
     .cd-who a, .cd-facts a { text-decoration:none; color:inherit; }
     .cd-who a:hover b, .cd-facts a:hover b { color:var(--primary); }
     .cd-who b { display:block; font-size:13.5px; color:var(--text); }
@@ -116,6 +131,7 @@
                 <span>📄 {% if c.template %}<a href="{% url 'email_template_preview' c.template.id %}" target="_blank" rel="noopener"><b>{{ c.template.name }}</b></a>{% else %}<b>Template removed</b>{% endif %}</span>
                 {% if c.account %}<span>✉ <b>{{ c.account.email }}</b></span>{% endif %}
                 <span>⏱ <b>{{ c.throttle }}s</b> between emails</span>
+                {% if c.personalize %}<span>✨ <b>AI personal first line</b></span>{% endif %}
                 <span>🗓 Created <b>{{ c.created_at|date:'d M Y, h:i A' }}</b>{% if c.created_by %} by <b>{{ c.created_by.username }}</b>{% endif %}</span>
             </div>
         </div>
@@ -154,6 +170,28 @@
     <div class="cd-kpi" style="--accent:#f59e0b;"><div class="l">Replied</div><div class="v"><span data-k="reply_rate" data-suffix="%">{{ c.reply_rate }}%</span></div><div class="s"><span data-k="replied">{{ c.replied }}</span> {% if c.replied == 1 %}person{% else %}people{% endif %} answered</div></div>
     <div class="cd-kpi" style="--accent:#e5484d;"><div class="l">Failed</div><div class="v" data-k="failed">{{ c.failed }}</div><div class="s">{{ c.fail_rate }}% of processed · bounces excluded from future sends</div></div>
 </div>
+
+{% if ab %}
+<section class="ui-card cd-abcard">
+    <h3 class="cd-h">🆎 Subject test
+        <span class="ui-muted" style="font-weight:500;font-size:12.5px;">
+        {% if ab.winner %}Winner chosen — the rest received subject {{ ab.winner }}
+        {% elif c.status == 'testing' %}Waiting for opens · winner picked {{ ab.decide_at|date:'d M, h:i A' }} IST
+        {% elif ab.split_only %}Half the list got each subject
+        {% else %}Test group is being sent{% endif %}</span></h3>
+    <div class="cd-ab">
+        {% for v in ab.variants %}
+        <div class="cd-abv {% if ab.winner == v.key or ab.leader == v.key %}win{% endif %}">
+            <span class="tag">{{ v.key }}</span>
+            <div class="sub">“{{ v.subject }}”</div>
+            <div class="nums"><b>{{ v.rate }}%</b> opened <span>· {{ v.opened }} of {{ v.sent }}{% if v.replied %} · {{ v.replied }} replied{% endif %}</span></div>
+            <div class="bar"><i style="width:{{ v.rate }}%"></i></div>
+            {% if ab.winner == v.key %}<div class="badge">🏆 Winner</div>{% elif ab.leader == v.key %}<div class="badge">🏆 Did better</div>{% endif %}
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
 
 <div class="cd-grid">
     <section class="ui-card">
@@ -292,7 +330,7 @@
             <tr>
                 <td class="cd-who">{% if l.place_id %}<a href="{% url 'lead_detail' l.place_id %}"><b>{{ l.display|truncatechars:40 }}</b></a>{% else %}<b>{{ l.display|truncatechars:40 }}</b>{% endif %}{% if l.place.city %}<small>{{ l.place.city }}</small>{% endif %}</td>
                 <td>{{ l.to_email }}</td>
-                <td><span class="st {{ l.state }}" {% if l.error_message %}title="{{ l.error_message }}"{% endif %}>{{ l.state|capfirst }}</span>{% if l.status == 'failed' %}<div class="cp-pn">{{ l.error_message|cut:'Bounced: '|truncatechars:30 }}</div>{% endif %}{% if l.replied_at %}<div class="cd-reply" title="{{ l.reply_snippet }}">“{{ l.reply_snippet|default:'(no text)'|truncatechars:90 }}”<div class="cp-pn">{{ l.replied_at|date:'d M, h:i A' }}</div></div>{% endif %}</td>
+                <td><span class="st {{ l.state }}" {% if l.error_message %}title="{{ l.error_message }}"{% endif %}>{{ l.state|capfirst }}</span>{% if l.status == 'failed' %}<div class="cp-pn">{{ l.error_message|cut:'Bounced: '|truncatechars:30 }}</div>{% endif %}{% if l.reply_intent %}{% for k, v in intents.items %}{% if k == l.reply_intent %}<div><span class="intent {{ k }}">{{ v.1 }} {{ v.0 }}</span></div>{% endif %}{% endfor %}{% endif %}{% if l.replied_at %}<div class="cd-reply" title="{{ l.reply_snippet }}">“{{ l.reply_snippet|default:'(no text)'|truncatechars:90 }}”<div class="cp-pn">{{ l.replied_at|date:'d M, h:i A' }}</div></div>{% endif %}</td>
                 <td>{% if l.opened_count %}<b style="color:#059669;">👁 {{ l.opened_count }}×</b><div class="cp-pn">{{ l.opened_at|date:'d M, h:i A' }}</div>{% else %}<span class="ui-muted">—</span>{% endif %}</td>
                 <td>{% if l.clicked_count %}<b style="color:#257de0;">🔗 {{ l.clicked_count }}×</b>{% else %}<span class="ui-muted">—</span>{% endif %}</td>
                 <td class="cp-when"><b>{{ l.sent_at|default:l.created_at|date:'d M, h:i A' }}</b></td>

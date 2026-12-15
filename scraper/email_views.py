@@ -287,8 +287,17 @@ def send_single(request):
     return redirect('email_history')
 
 
+def _ab_fields(tpl, subject_b, n):
+    """A/B subject test: small lists split 50/50; bigger ones test on 20% (min 20) and send the winner to the rest."""
+    subject_b = (subject_b or '').strip()[:300]
+    if not subject_b or not tpl or subject_b == tpl.subject or n < 2:
+        return {}
+    test = n if n < 50 else max(20, round(n * 0.2))
+    return {'subject_a': tpl.subject, 'subject_b': subject_b, 'ab_test_count': test}
+
+
 def queue_campaign(account, place_ids, template_id, throttle=2, name='', scheduled_for=None, user=None, audience='',
-                   parent=None, thread_reply=False):
+                   parent=None, thread_reply=False, personalize=False, subject_b=''):
     """Create a campaign (one email per address) and start it now, or leave it for the timer if scheduled.
 
     Shared by the Send button and the chat assistant. Nothing is dropped at the
@@ -319,7 +328,8 @@ def queue_campaign(account, place_ids, template_id, throttle=2, name='', schedul
         name=(name or f'{tpl.name if tpl else "Campaign"} · {tz.localtime():%d %b %H:%M}')[:160],
         audience=audience[:300], template=tpl, account=account, place_ids=ids, throttle=max(1, min(60, throttle)),
         status='scheduled', scheduled_for=scheduled_for if later_start else None, created_by=user,
-        parent=parent, thread_reply=bool(parent and thread_reply))
+        parent=parent, thread_reply=bool(parent and thread_reply), personalize=personalize,
+        **_ab_fields(tpl, subject_b, len(ids)))
     if not later_start:
         start_campaign(c)
     return {'campaign': c, 'ids': ids, 'queued': len(ids), 'dupes': dupes, 'today': today, 'later': len(ids) - today}
@@ -369,7 +379,9 @@ def send_bulk(request):
     else:
         audience = f'{len(place_ids)} hand-picked lead{"s" if len(place_ids) != 1 else ""}'
     result = queue_campaign(account, place_ids, template_id, throttle, name=request.POST.get('campaign_name', '').strip(),
-                            scheduled_for=scheduled_for, user=request.user, audience=audience)
+                            scheduled_for=scheduled_for, user=request.user, audience=audience,
+                            personalize=request.POST.get('personalize') == '1',
+                            subject_b=request.POST.get('subject_b', '') if request.POST.get('ab_test') == '1' else '')
     c = result['campaign']
     if not c:
         messages.error(request, 'None of the selected leads has an email address.')
@@ -705,7 +717,9 @@ def organize_categories(request):
 # ─── History ───────────────────────────────────────────────
 def log_detail(request, log_id):
     log = get_object_or_404(EmailLog, id=log_id)
-    return render(request, 'scraper/email_log_detail.html', {'log': log})
+    from .ai_features import INTENTS
+    label = ' '.join(reversed(INTENTS.get(log.reply_intent, ('Reply', '💬'))))
+    return render(request, 'scraper/email_log_detail.html', {'log': log, 'intent_label': label})
 
 
 def template_preview(request, template_id):

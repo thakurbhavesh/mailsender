@@ -101,6 +101,23 @@
     .cs-pre small { display:block; font-size:13px; font-weight:600; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .cs-eta { font-size:12.5px; line-height:1.45; padding:8px 10px; border-radius:10px; background:rgba(0,0,0,.14); margin:-4px 0 12px; }
     .cs-eta b { font-variant-numeric:tabular-nums; }
+    .lp-boost { display:grid; gap:8px; margin:0 0 12px; }
+    .lp-tg { display:flex; gap:10px; align-items:flex-start; padding:9px 10px; border-radius:11px; background:rgba(255,255,255,.08); cursor:pointer; }
+    .lp-tg input { position:absolute; opacity:0; pointer-events:none; }
+    .lp-tg .sw { width:32px; height:18px; flex:none; border-radius:999px; background:rgba(255,255,255,.3); position:relative; margin-top:2px; transition:background .2s; }
+    .lp-tg .sw::after { content:''; position:absolute; left:2px; top:2px; width:14px; height:14px; border-radius:50%; background:#fff; transition:transform .2s; }
+    .lp-tg input:checked + .sw { background:#10b981; } .lp-tg input:checked + .sw::after { transform:translateX(14px); }
+    .lp-tg input:focus-visible + .sw { outline:2px solid #fff; outline-offset:2px; }
+    .lp-tg b { display:block; font-size:13px; } .lp-tg small { display:block; font-size:11.5px; opacity:.8; line-height:1.35; margin-top:1px; }
+    .lp-sub { display:grid; gap:6px; padding:8px 10px; margin-top:-4px; border-radius:10px; background:rgba(0,0,0,.14); font-size:12.5px; }
+    .lp-sub[hidden] { display:none; }
+    .lp-quote { font-style:italic; line-height:1.45; }
+    .lp-mini { justify-self:start; border:0; border-radius:7px; padding:4px 10px; font:inherit; font-size:11.5px; font-weight:700; background:#fff; color:#4338ca; cursor:pointer; }
+    .lp-ab { display:flex; gap:8px; align-items:center; }
+    .lp-ab span { width:20px; height:20px; flex:none; border-radius:6px; background:#fff; color:#4338ca; font-weight:800; font-size:11px; display:grid; place-items:center; }
+    .lp-ab div { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .lp-ab input { flex:1; min-width:0; height:30px; border:0; border-radius:7px; padding:0 8px; font:inherit; font-size:12.5px; }
+    .lp-note { opacity:.8; font-size:11px; line-height:1.35; }
     .lp-ai { border-radius:12px; background:#fff; color:#1e1b4b; padding:12px; margin-bottom:12px; position:relative; }
     :root[data-theme="dark"] .lp-ai { background:#1e1b4b; color:#e0e7ff; }
     .lp-ai-h { display:flex; justify-content:space-between; align-items:center; font-size:13px; font-weight:800; margin-bottom:8px; }
@@ -535,6 +552,25 @@
             </ol>
             <div class="cs-eta" id="sendEta" hidden></div>
 
+            <div class="lp-boost">
+                <label class="lp-tg"><input type="checkbox" name="personalize" value="1" form="sendForm" id="tgPers">
+                    <span class="sw" aria-hidden="true"></span>
+                    <span><b>✨ Personal first line</b><small>AI reads each lead's website and writes one opening sentence just for them.</small></span></label>
+                <div class="lp-sub" id="persBox" hidden>
+                    <div class="lp-quote" id="persOut">Example appears here…</div>
+                    <button type="button" class="lp-mini" id="persTry">Show example</button>
+                </div>
+                <label class="lp-tg"><input type="checkbox" name="ab_test" value="1" form="sendForm" id="tgAb">
+                    <span class="sw" aria-hidden="true"></span>
+                    <span><b>🆎 Test two subjects</b><small>A small group gets each subject; the one opened more goes to everyone else.</small></span></label>
+                <div class="lp-sub" id="abBox" hidden>
+                    <div class="lp-ab"><span>A</span><div id="abA">—</div></div>
+                    <div class="lp-ab"><span>B</span><input id="abB" name="subject_b" form="sendForm" maxlength="300" placeholder="Second subject line"></div>
+                    <button type="button" class="lp-mini" id="abSuggest">✨ Suggest subject B</button>
+                    <small class="lp-note" id="abNote"></small>
+                </div>
+            </div>
+
             <div class="lp-ai" id="aiBox">
                 <div class="lp-ai-h"><span>✨ AI pre-flight check</span><button type="button" class="lp-ai-btn" id="aiTips" disabled>Get AI tips</button></div>
                 <div id="aiOut" class="lp-ai-out"><p class="lp-ai-empty">Select leads and a template — the check runs automatically.</p></div>
@@ -731,6 +767,54 @@
         };
     }
     aiTips.addEventListener('click', () => runCheck(true));
+
+    /* AI boosts: personal first line + subject A/B test */
+    const tgPers = document.getElementById('tgPers'), tgAb = document.getElementById('tgAb');
+    const csrf = () => document.querySelector('[name=csrfmiddlewaretoken]').value;
+    const shortName = n => { n = (n || '').split(/\s*[|\/–-]\s+/)[0].trim(); return n.length > 40 ? n.slice(0, 38) + '…' : n; };
+    async function tryLine(refresh) {
+        const first = rcps.find(c => c.checked) || rcps[0];
+        const out = document.getElementById('persOut');
+        if (!first) { out.textContent = 'Select a lead to see an example.'; return; }
+        out.textContent = 'Writing a first line for ' + shortName(first.dataset.name) + '…';
+        const fd = new FormData(); fd.append('csrfmiddlewaretoken', csrf()); fd.append('place_id', first.value);
+        if (refresh) fd.append('refresh', '1');
+        try {
+            const d = await (await fetch("{% url 'email_ai_opening' %}", { method: 'POST', body: fd })).json();
+            out.innerHTML = d.ok ? `<b style="font-style:normal">${escH(shortName(d.name))}:</b> “${escH(d.line)}”` : escH(d.error);
+        } catch (_) { out.textContent = 'Could not reach the AI. Try again.'; }
+    }
+    tgPers.addEventListener('change', () => { document.getElementById('persBox').hidden = !tgPers.checked; if (tgPers.checked) tryLine(false); });
+    document.getElementById('persTry').onclick = () => tryLine(true);
+    function abSync() {
+        const box = document.getElementById('abBox'); box.hidden = !tgAb.checked;
+        const opt = tplSel.selectedOptions[0];
+        document.getElementById('abA').textContent = tplSel.value ? (opt.dataset.subject || '—') : 'Pick a template first';
+        const n = +document.getElementById('sendCount').textContent || 0;
+        const test = n < 50 ? n : Math.max(20, Math.round(n * 0.2));
+        document.getElementById('abNote').textContent = !n ? '' : n < 50
+            ? `${n} leads: half get A, half get B. Compare them on the campaign report.`
+            : `${test} leads get a test (half A, half B). After 4 hours the subject with more opens goes to the other ${n - test}.`;
+    }
+    tgAb.addEventListener('change', abSync);
+    tplSel.addEventListener('change', abSync);
+    document.getElementById('abSuggest').onclick = async () => {
+        const b = document.getElementById('abSuggest'), opt = tplSel.selectedOptions[0];
+        if (!tplSel.value) return;
+        b.disabled = true; b.textContent = 'Thinking…';
+        const fd = new FormData(); fd.append('csrfmiddlewaretoken', csrf());
+        fd.append('subject', opt.dataset.subject || ''); fd.append('body', opt.dataset.body || '');
+        try {
+            const d = await (await fetch("{% url 'email_ai_subjects' %}", { method: 'POST', body: fd })).json();
+            const pick = (d.ideas || []).find(s => s.trim().toLowerCase() !== (opt.dataset.subject || '').trim().toLowerCase());
+            if (pick) document.getElementById('abB').value = pick;
+            else document.getElementById('abNote').textContent = d.error || 'No suggestion right now — type your own.';
+        } catch (_) {}
+        b.disabled = false; b.textContent = '✨ Suggest another';
+    };
+    document.getElementById('sendForm').addEventListener('submit', e => {
+        if (tgAb.checked && !document.getElementById('abB').value.trim()) { e.preventDefault(); tgAb.closest('.lp-tg').scrollIntoView({ block: 'center' }); document.getElementById('abB').focus(); }
+    });
     accSel && accSel.addEventListener('change', sync);
     thrSel && thrSel.addEventListener('change', sync);
 
@@ -769,7 +853,8 @@
         const first = rcps.find(c => c.checked);
         const d = first ? first.dataset : null;
         const subject = d ? fill(opt.dataset.subject, d, false) : opt.dataset.subject;
-        const body = d ? fill(opt.dataset.body, d, true) : opt.dataset.body;
+        const body = (d ? fill(opt.dataset.body, d, true) : opt.dataset.body)
+            .replace('{{opening}}', '<span style="background:#ede9fe;color:#5b21b6;padding:1px 6px;border-radius:5px;">✨ A personal first line, written by AI for each lead</span>');
         document.getElementById('previewSubject').textContent = subject;
         document.getElementById('previewAs').textContent = d ? '· previewing as ' + d.name : '· select a lead to see it personalised';
         const key = opt.value + '|' + (first ? first.value : '');
@@ -828,12 +913,15 @@
     });
 
     document.getElementById('sendForm').addEventListener('submit', e => {
+        if (e.defaultPrevented) return;
         const n = currentCount();
         const acc = document.querySelector('[name=account_id]');
         const from = acc && acc.selectedOptions[0] ? acc.selectedOptions[0].text.split(' (')[0] : '';
         const later = document.querySelector('[name=schedule]:checked').value === 'later';
         const whenTxt = later ? ' on ' + new Date(document.getElementById('whenAt').value).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + ' IST' : ' now';
-        if (!confirm(`${later ? 'Schedule' : 'Send'} "${tplSel.selectedOptions[0].text}" to ${n} lead${n === 1 ? '' : 's'}${from ? ' from ' + from : ''}${whenTxt}?`)) {
+        const extras = [document.getElementById('tgPers').checked ? 'with an AI personal first line' : '',
+                        document.getElementById('tgAb').checked ? 'testing two subjects' : ''].filter(Boolean).join(', ');
+        if (!confirm(`${later ? 'Schedule' : 'Send'} "${tplSel.selectedOptions[0].text}" to ${n} lead${n === 1 ? '' : 's'}${from ? ' from ' + from : ''}${whenTxt}${extras ? ' — ' + extras : ''}?`)) {
             e.preventDefault();
         } else {
             sendBtn.disabled = true;

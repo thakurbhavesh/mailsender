@@ -3,6 +3,7 @@ import re
 import smtplib
 import threading
 import time
+from datetime import timedelta
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.utils import formataddr
@@ -175,9 +176,10 @@ def send_test_copy(account, template, to_email, place=None, subject=None, body=N
     from .email_tracking import inject_tracking
     if subject is None or body is None:
         if place is not None:
-            subject, body = template.render(place)
+            subject, body = render_for(place, template)
         else:
-            subject, body = template.subject, template.body_html
+            subject, body = template.subject, template.body_html.replace(
+                '{{opening}}', 'A personal first line about each business appears here.')
     account.reset_quota_if_needed()
     log = EmailLog.objects.create(
         template=template, account=account, to_email=to_email,
@@ -205,13 +207,39 @@ def send_test_copy(account, template, to_email, place=None, subject=None, body=N
     return log
 
 
-def send_one(account, place, template, enrollment=None, campaign=None):
+def render_for(place, template, campaign=None, subject=None):
+    """Subject + body for one lead: merge fields, optional A/B subject, AI personal first line."""
+    from .models import lead_context
+    subj, body = template.render(place)
+    if subject:                                   # A/B variant subject, with the same merge fields
+        subj = subject
+        for k, v in lead_context(place).items():
+            subj = subj.replace('{{' + k + '}}', str(v))
+    if '{{opening}}' in body or (campaign is not None and campaign.personalize):
+        from .ai_features import insert_opening, opening_line
+        body = insert_opening(body, opening_line(place))
+    return subj, body
+
+
+def send_one(account, place, template, enrollment=None, campaign=None, subject=None, variant=''):
     """Send a template to a lead."""
     if not place.email:
         return None
-    subject, body = template.render(place)
-    return deliver(account, place, subject, body,
-                   template=template, enrollment=enrollment, campaign=campaign)
+    subj, body = render_for(place, template, campaign, subject)
+    log = deliver(account, place, subj, body, template=template, enrollment=enrollment, campaign=campaign)
+    if log is not None and variant:
+        EmailLog.objects.filter(pk=log.pk).update(variant=variant)
+    return log
+
+
+def decide_ab(campaign):
+    """Pick the subject that was opened more in the test group (replies count extra). Ties go to A."""
+    from django.db.models import Count, Q
+    rows = {r['variant']: r for r in EmailLog.objects.filter(campaign=campaign, status='sent', variant__in=('A', 'B'))
+            .values('variant').annotate(n=Count('id'), o=Count('id', filter=Q(opened_count__gt=0)),
+                                        r=Count('id', filter=Q(replied_at__isnull=False)))}
+    score = {v: ((rows[v]['o'] + 3 * rows[v]['r']) / rows[v]['n']) if v in rows and rows[v]['n'] else 0 for v in 'AB'}
+    return 'B' if score['B'] > score['A'] else 'A'
 
 
 def run_campaign(campaign_id):
@@ -225,6 +253,9 @@ def run_campaign(campaign_id):
     c = Campaign.objects.select_related('account', 'template').get(id=campaign_id)
     if c.status not in ('scheduled', 'sending', 'paused') or not c.account or not c.template:
         return
+    ab = bool(c.subject_b and c.ab_test_count)
+    test_ids = set(c.place_ids[:c.ab_test_count]) if ab else set()
+    position = {pid: i for i, pid in enumerate(c.place_ids)}
     import secrets
     token = secrets.token_hex(6)
     claimed = Campaign.objects.filter(id=c.id, status=c.status).update(
@@ -243,12 +274,25 @@ def run_campaign(campaign_id):
         if account.quota_remaining <= 0:
             mine.update(status='paused', last_activity=timezone.now())
             return
+        if ab and pid not in test_ids and not c.ab_winner and c.ab_test_count < len(c.place_ids):
+            # Test group done: wait for opens before choosing the subject for everyone else.
+            mine.update(status='testing', ab_decide_at=timezone.now() + timedelta(hours=c.ab_wait_hours),
+                        last_activity=timezone.now())
+            return
         place = Place.objects.filter(id=pid).first()
         if place and c.parent_id and EmailLog.objects.filter(to_email__iexact=place.email, replied_at__isnull=False).exists():
             continue                  # they answered since the follow-up was planned: don't chase them
         if place and place.email and not EmailLog.objects.filter(campaign=c, place_id=pid).exists():
             try:
-                send_one(account, place, template, campaign=c)
+                if ab and pid in test_ids:
+                    v = 'A' if position[pid] % 2 == 0 else 'B'
+                    send_one(account, place, template, campaign=c, subject=c.subject_a if v == 'A' else c.subject_b,
+                             variant=v)
+                elif ab:
+                    send_one(account, place, template, campaign=c,
+                             subject=c.subject_b if c.ab_winner == 'B' else c.subject_a, variant=c.ab_winner)
+                else:
+                    send_one(account, place, template, campaign=c)
             except Exception:
                 pass
         Campaign.objects.filter(id=c.id).update(last_activity=timezone.now())
@@ -268,6 +312,9 @@ def process_campaigns():
     from datetime import timedelta
     from .models import Campaign
     now = timezone.now()
+    # A/B tests whose waiting time is over: pick the winner, then send to the rest.
+    for c in Campaign.objects.filter(status='testing', ab_decide_at__lte=now):
+        Campaign.objects.filter(id=c.id, status='testing').update(ab_winner=decide_ab(c), status='paused')
     due = list(Campaign.objects.filter(status='scheduled', scheduled_for__lte=now))
     for c in Campaign.objects.filter(status='paused').select_related('account'):
         if c.account:

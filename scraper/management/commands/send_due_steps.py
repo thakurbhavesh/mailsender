@@ -98,6 +98,16 @@ class Command(BaseCommand):
             if junk:
                 self.stdout.write('junk emails flagged=%d' % junk)
 
+            # Monday morning: last week's report (once).
+            from django.utils import timezone as _tz
+            now_ist = _tz.localtime()
+            if now_ist.weekday() == 0 and now_ist.hour >= 8:
+                from scraper.models import WeeklyReport
+                from scraper.weekly_report import build, week_bounds
+                if not WeeklyReport.objects.filter(week_start=week_bounds()[0]).exists():
+                    build()
+                    self.stdout.write('weekly report built')
+
             from scraper.email_service import process_campaigns
             ran = process_campaigns()
             if ran:

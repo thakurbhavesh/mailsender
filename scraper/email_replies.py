@@ -79,10 +79,17 @@ def apply_reply(account, sender, refs, when, snippet):
                .order_by('-sent_at').first())
     if not log or log.replied_at:
         return None
+    from .ai_features import classify_reply
     log.replied_at, log.reply_snippet = when, snippet
-    log.save(update_fields=['replied_at', 'reply_snippet'])
+    log.reply_intent, log.reply_draft = classify_reply(snippet, log.subject, log.to_name)
+    log.save(update_fields=['replied_at', 'reply_snippet', 'reply_intent', 'reply_draft'])
+    if log.reply_intent == 'unsubscribe':
+        from .models import Suppression
+        Suppression.add(log.to_email, reason='unsubscribed', place=log.place, note='Asked in a reply')
     if log.place_id:
-        Place.objects.filter(id=log.place_id, lead_status__in=('new', 'contacted')).update(lead_status='replied')
+        status = {'interested': 'interested', 'pricing': 'interested', 'not_interested': 'rejected',
+                  'unsubscribe': 'rejected'}.get(log.reply_intent, 'replied')
+        Place.objects.filter(id=log.place_id, lead_status__in=('new', 'contacted', 'replied')).update(lead_status=status)
         from .models import SequenceEnrollment
         SequenceEnrollment.objects.filter(place_id=log.place_id, status='active').update(
             status='stopped', stop_reason='Replied to an email')

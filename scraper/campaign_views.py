@@ -12,7 +12,7 @@ from django.views.decorators.http import require_POST
 
 from .models import Campaign, EmailLog, Place, lead_short_name
 
-ACTIVE = ('scheduled', 'sending', 'paused', 'held')
+ACTIVE = ('scheduled', 'sending', 'paused', 'held', 'testing')
 STATUS_TABS = [('', 'All'), ('active', 'Active'), ('scheduled', 'Scheduled'), ('sent', 'Completed'),
                ('cancelled', 'Cancelled')]
 
@@ -215,6 +215,20 @@ def campaign_detail(request, campaign_id):
               .values('city').annotate(n=Count('id')).order_by('-n', 'city')[:60])
     timeline, bucket = _timeline(c)
     followups = _stats(list(c.followups.all()))
+    ab = None
+    if c.subject_b:
+        rows = {r['variant']: r for r in EmailLog.objects.filter(campaign=c, status='sent', variant__in=('A', 'B'))
+                .values('variant').annotate(n=Count('id'), o=Count('id', filter=Q(opened_count__gt=0)),
+                                            r=Count('id', filter=Q(replied_at__isnull=False)))}
+        ab = {'variants': [{'key': v, 'subject': c.subject_a if v == 'A' else c.subject_b,
+                            'sent': rows.get(v, {}).get('n', 0), 'opened': rows.get(v, {}).get('o', 0),
+                            'replied': rows.get(v, {}).get('r', 0),
+                            'rate': _rate(rows.get(v, {}).get('o', 0), rows.get(v, {}).get('n', 0))} for v in 'AB'],
+              'winner': c.ab_winner, 'decide_at': c.ab_decide_at, 'split_only': c.ab_test_count >= c.total}
+        if not ab['winner'] and ab['split_only'] and c.status in ('sent', 'cancelled'):
+            a, b = ab['variants']
+            ab['leader'] = 'A' if a['rate'] >= b['rate'] else 'B'
+    from .ai_features import INTENTS
     segments = _followup_segments(c)
     from .models import EmailAccount, EmailTemplate
     tpls = list(EmailTemplate.objects.filter(is_active=True).order_by('name'))
@@ -248,7 +262,7 @@ def campaign_detail(request, campaign_id):
         'c': c, 'page': page, 'tab': tab, 'is_pending_tab': tab == 'pending', 'f': f, 'narrowed': narrowed,
         'tabs': [(k, label, tab_counts[k]) for k, label in RECIPIENT_TABS],
         'sorts': RECIPIENT_SORTS, 'cities': cities, 'bucket': bucket, 'followups': followups,
-        'segments': segments, 'fu_templates': tpls,
+        'segments': segments, 'fu_templates': tpls, 'ab': ab, 'intents': INTENTS,
         'first_subject': re.sub(r'^(\s*re:\s*)+', '', EmailLog.objects.filter(campaign=c, status='sent')
                                 .values_list('subject', flat=True).first() or '', flags=re.I), 'fu_hint_ids': [t.id for t in tpls if hint.search(t.name)],
         'accounts': EmailAccount.objects.filter(is_active=True),
@@ -276,7 +290,7 @@ def _back(request, c):
 @require_POST
 def campaign_pause(request, campaign_id):
     c = get_object_or_404(Campaign, id=campaign_id)
-    if c.status in ('scheduled', 'sending', 'paused'):
+    if c.status in ('scheduled', 'sending', 'paused', 'testing'):
         Campaign.objects.filter(id=c.id).update(status='held', run_token='', last_activity=timezone.now())
         messages.success(request, f'“{c.name}” paused. Nothing more will be sent until you resume it.')
     return _back(request, c)

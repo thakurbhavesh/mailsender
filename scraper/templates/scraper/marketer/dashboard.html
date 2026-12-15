@@ -197,6 +197,22 @@
 </div>
 {% endwith %}
 
+{% if weekly and weekly.data.tips %}
+<style>
+    .db-week { display:flex; gap:16px; align-items:center; padding:14px 18px; border-radius:16px; margin-bottom:16px; color:#fff; background:linear-gradient(135deg,#6366f1,#4338ca); }
+    .db-week .t { font-weight:800; font-size:14px; flex:none; }
+    .db-week ul { margin:0; padding:0; list-style:none; flex:1; min-width:0; font-size:13px; line-height:1.45; display:grid; gap:2px; }
+    .db-week li { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .db-week a { flex:none; color:#4338ca; background:#fff; font-weight:700; font-size:13px; padding:8px 14px; border-radius:10px; text-decoration:none; }
+    @media (max-width:800px) { .db-week { flex-direction:column; align-items:flex-start; } .db-week li { white-space:normal; } }
+</style>
+<div class="db-week">
+    <div class="t">✨ This week's AI tips</div>
+    <ul>{% for t in weekly.data.tips|slice:':2' %}<li>• {{ t }}</li>{% endfor %}</ul>
+    <a href="{% url 'email_weekly_report' %}">Full weekly report →</a>
+</div>
+{% endif %}
+
 <div class="db-row">
     <section class="ui-card">
         <div class="ui-card-head">

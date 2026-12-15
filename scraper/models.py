@@ -103,6 +103,8 @@ class Place(models.Model):
     email_status = models.CharField(max_length=10, blank=True, default='', db_index=True)
     email_checked_at = models.DateTimeField(null=True, blank=True)
     email_check_note = models.CharField(max_length=200, blank=True, default='')
+    # AI-written first line for cold emails ({{opening}}), cached so follow-ups reuse it.
+    ai_opening = models.CharField(max_length=300, blank=True, default='')
     # Parsed from the address on save, for location filters. city=None means not parsed yet.
     city = models.CharField(max_length=80, null=True, blank=True, db_index=True)
     state = models.CharField(max_length=60, blank=True, default='', db_index=True)
@@ -386,7 +388,7 @@ class Campaign(models.Model):
     """One bulk send: who, what, from where, and when. EmailLogs point back to it."""
     STATUS_CHOICES = [
         ('scheduled', 'Scheduled'), ('sending', 'Sending'), ('paused', 'Paused — daily limit'),
-        ('held', 'Paused by you'),
+        ('held', 'Paused by you'), ('testing', 'A/B test — waiting for results'),
         ('sent', 'Sent'), ('cancelled', 'Cancelled'),
     ]
     name = models.CharField(max_length=160)
@@ -408,6 +410,15 @@ class Campaign(models.Model):
     # A follow-up points at the campaign it follows; thread_reply sends it as "Re:" in the same conversation.
     parent = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True, related_name='followups')
     thread_reply = models.BooleanField(default=False)
+    # AI personal first line per lead.
+    personalize = models.BooleanField(default=False)
+    # Subject A/B test: a test group gets A or B, then the rest get whichever was opened more.
+    subject_a = models.CharField(max_length=300, blank=True, default='')
+    subject_b = models.CharField(max_length=300, blank=True, default='')
+    ab_test_count = models.PositiveIntegerField(default=0, help_text='Recipients in the test group (half A, half B)')
+    ab_wait_hours = models.PositiveSmallIntegerField(default=4)
+    ab_decide_at = models.DateTimeField(null=True, blank=True)
+    ab_winner = models.CharField(max_length=1, blank=True, default='')
 
     class Meta:
         ordering = ['-created_at']
@@ -457,6 +468,11 @@ class EmailLog(models.Model):
     message_id = models.CharField(max_length=255, blank=True, default='', db_index=True)
     replied_at = models.DateTimeField(null=True, blank=True, db_index=True)
     reply_snippet = models.CharField(max_length=400, blank=True, default='')
+    # What the reply means (interested / pricing / question / not_now / not_interested / unsubscribe / other)
+    # and an AI-drafted answer.
+    reply_intent = models.CharField(max_length=20, blank=True, default='', db_index=True)
+    reply_draft = models.TextField(blank=True, default='')
+    variant = models.CharField(max_length=1, blank=True, default='', help_text='A/B subject variant')
 
     # Delivery failures the SMTP server reported outright, as opposed to a
     # send that left but was rejected later.
@@ -1169,3 +1185,17 @@ class Notification(models.Model):
 
     def __str__(self):
         return f"{self.user.username}: {self.title}"
+
+
+class WeeklyReport(models.Model):
+    """Monday summary of last week's email results with AI recommendations."""
+    week_start = models.DateField(unique=True)
+    data = models.JSONField(default=dict)
+    summary = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-week_start']
+
+    def __str__(self):
+        return f'Week of {self.week_start}'
