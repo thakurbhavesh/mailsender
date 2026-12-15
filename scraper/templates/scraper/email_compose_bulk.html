@@ -79,14 +79,62 @@
                box-shadow:0 10px 30px -10px rgba(79,70,229,.6); }
     .cs-send .cs-title { color:#fff; }
     .cs-send .cs-title .tile { background:rgba(255,255,255,.18); color:#fff; }
-    .cs-send p { font-size:13px; opacity:.85; margin:-6px 0 14px; }
+    .cs-send p.cs-why { opacity:.9; }
     .cs-send .deco { position:absolute; right:-6px; top:4px; width:84px; height:84px; opacity:.14; transform:rotate(-14deg); pointer-events:none; }
     .cs-go { position:relative; width:100%; height:46px; border:none; border-radius:11px; background:#fff; color:#4338ca;
              font:inherit; font-size:15px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px;
              transition:transform .1s, box-shadow .15s, opacity .15s; font-variant-numeric:tabular-nums; }
     .cs-go:hover:not(:disabled) { box-shadow:0 6px 18px rgba(0,0,0,.18); }
     .cs-go:active:not(:disabled) { transform:scale(.98); }
-    .cs-go:disabled { opacity:.65; cursor:not-allowed; }
+    .cs-go:disabled { background:rgba(255,255,255,.16); color:rgba(255,255,255,.75); cursor:not-allowed; box-shadow:inset 0 0 0 1px rgba(255,255,255,.25); }
+    .cs-ready { margin-left:auto; font-size:11.5px; font-weight:700; padding:3px 10px; border-radius:999px; background:rgba(255,255,255,.16); color:#fff; }
+    .cs-ready.ok { background:#10b981; }
+    .cs-pre { list-style:none; margin:4px 0 12px; padding:0; display:grid; grid-template-columns:minmax(0,1fr); gap:8px; position:relative; }
+    .cs-send { min-width:0; } .cs-send > * { min-width:0; }
+    .cs-pre li > div { min-width:0; flex:1; }
+    .cs-pre li { min-width:0; display:flex; gap:10px; align-items:center; padding:8px 10px; border-radius:11px; background:rgba(255,255,255,.08); }
+    .cs-pre li i { width:20px; height:20px; border-radius:50%; flex:none; border:2px solid rgba(255,255,255,.45); display:grid; place-items:center; transition:background .2s, border-color .2s; }
+    .cs-pre li.ok i { background:#10b981; border-color:#10b981; }
+    .cs-pre li.ok i::after { content:''; width:6px; height:10px; border:solid #fff; border-width:0 2px 2px 0; transform:translateY(-1px) rotate(45deg); }
+    .cs-pre li.bad i { border-color:#fca5a5; }
+    .cs-pre b { display:block; font-size:12px; letter-spacing:.3px; text-transform:uppercase; opacity:.75; font-weight:700; }
+    .cs-pre small { display:block; font-size:13px; font-weight:600; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .cs-eta { font-size:12.5px; line-height:1.45; padding:8px 10px; border-radius:10px; background:rgba(0,0,0,.14); margin:-4px 0 12px; }
+    .cs-eta b { font-variant-numeric:tabular-nums; }
+    .lp-ai { border-radius:12px; background:#fff; color:#1e1b4b; padding:12px; margin-bottom:12px; position:relative; }
+    :root[data-theme="dark"] .lp-ai { background:#1e1b4b; color:#e0e7ff; }
+    .lp-ai-h { display:flex; justify-content:space-between; align-items:center; font-size:13px; font-weight:800; margin-bottom:8px; }
+    .lp-ai-btn { border:0; border-radius:8px; padding:5px 10px; font:inherit; font-size:12px; font-weight:700; cursor:pointer; background:#eef2ff; color:#4338ca; }
+    .lp-ai-btn:disabled { opacity:.5; cursor:not-allowed; }
+    .lp-ai-empty { margin:0; font-size:12.5px; color:#6b7280; }
+    .lp-ai-out { display:grid; gap:9px; font-size:12.5px; }
+    .lp-ai-out > * { min-width:0; }
+    .lp-ai .cs-best > div { min-width:0; }
+    .lp-ai-row { display:flex; gap:10px; align-items:center; }
+    .cs-score { width:44px; height:44px; border-radius:50%; flex:none; display:grid; place-items:center; font-weight:800; font-size:14px;
+                background:conic-gradient(var(--sc) calc(var(--v) * 1%), #e5e7eb 0); position:relative; }
+    .cs-score::before { content:''; position:absolute; inset:5px; border-radius:50%; background:#fff; }
+    :root[data-theme="dark"] .cs-score::before { background:#1e1b4b; }
+    .cs-score span { position:relative; }
+    .cs-exp { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+    .cs-exp div { background:#f5f3ff; border-radius:9px; padding:7px 9px; }
+    :root[data-theme="dark"] .cs-exp div { background:rgba(255,255,255,.06); }
+    .cs-exp b { display:block; font-size:16px; font-variant-numeric:tabular-nums; }
+    .cs-exp small { color:#6b7280; font-size:11px; }
+    .cs-best { display:flex; gap:8px; align-items:center; justify-content:space-between; background:#ecfdf5; border-radius:9px; padding:7px 9px; }
+    :root[data-theme="dark"] .cs-best { background:rgba(16,185,129,.12); }
+    .cs-best small { display:block; color:#6b7280; font-size:11px; }
+    .cs-best button { border:0; border-radius:7px; padding:4px 9px; font:inherit; font-size:11.5px; font-weight:700; background:#10b981; color:#fff; cursor:pointer; white-space:nowrap; }
+    .cs-warn { list-style:none; margin:0; padding:0; display:grid; gap:5px; }
+    .cs-warn li { padding-left:18px; position:relative; color:#374151; line-height:1.4; }
+    :root[data-theme="dark"] .cs-warn li { color:#c7d2fe; }
+    .cs-warn li::before { content:'•'; position:absolute; left:6px; color:#6366f1; font-weight:800; }
+    .cs-warn li.warn::before { content:'!'; color:#d97706; }
+    .cs-warn a { color:#4338ca; font-weight:700; }
+    .cs-tips { margin:0; padding:8px 10px 8px 26px; background:#fffbeb; border-radius:9px; color:#78350f; line-height:1.45; }
+    :root[data-theme="dark"] .cs-tips { background:rgba(245,158,11,.12); color:#fde68a; }
+    .cs-skel { height:12px; border-radius:6px; background:linear-gradient(90deg,#eef2ff,#e0e7ff,#eef2ff); background-size:200% 100%; animation:csSk 1.2s infinite; }
+    @keyframes csSk { to { background-position:-200% 0; } }
     .cs-go svg { width:14px; height:14px; }
     .cs-why { font-size:12px; opacity:.85; margin:10px 0 0; text-align:center; min-height:16px; }
 
@@ -402,9 +450,9 @@
                 <span class="tile"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0Z"/></svg></span>
                 From Account
             </h2>
-            <select class="cs-select" name="account_id" form="sendForm" aria-label="Send from">
+            <select class="cs-select" name="account_id" form="sendForm" aria-label="Send from" id="accSel">
                 {% for a in accounts %}
-                    <option value="{{ a.id }}" {% if a == default_account %}selected{% endif %}>{{ a.email }} ({{ a.quota_remaining }}/{{ a.daily_limit }} left)</option>
+                    <option value="{{ a.id }}" data-quota="{{ a.quota_remaining }}" data-email="{{ a.email }}" {% if a == default_account %}selected{% endif %}>{{ a.email }} ({{ a.quota_remaining }}/{{ a.daily_limit }} left)</option>
                 {% empty %}
                     <option disabled selected>No accounts connected</option>
                 {% endfor %}
@@ -476,9 +524,22 @@
             <svg class="deco" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2.6 10.3 20.4 3.1c.8-.3 1.6.5 1.3 1.3l-7.2 17.8c-.3.8-1.5.8-1.8 0l-2.6-6.5a1 1 0 0 0-.5-.5l-6.5-2.6c-.8-.3-.8-1.5 0-1.8Z"/></svg>
             <h2 class="cs-title">
                 <span class="tile"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.6 10.3 20.4 3.1c.8-.3 1.6.5 1.3 1.3l-7.2 17.8c-.3.8-1.5.8-1.8 0l-2.6-6.5a1 1 0 0 0-.5-.5l-6.5-2.6c-.8-.3-.8-1.5 0-1.8Z"/></svg></span>
-                Send
+                Launch campaign
+                <span class="cs-ready" id="preCount">0 / 4 ready</span>
             </h2>
-            <p>Emails go out in the background, one every few seconds.</p>
+            <ol class="cs-pre" aria-label="Checklist">
+                <li id="pAud"><i aria-hidden="true"></i><div><b>Audience</b><small>Select leads</small></div></li>
+                <li id="pMsg"><i aria-hidden="true"></i><div><b>Message</b><small>Pick a template</small></div></li>
+                <li id="pFrom"><i aria-hidden="true"></i><div><b>Sender</b><small>Connect a Gmail account</small></div></li>
+                <li id="pWhen"><i aria-hidden="true"></i><div><b>Timing</b><small>Send now</small></div></li>
+            </ol>
+            <div class="cs-eta" id="sendEta" hidden></div>
+
+            <div class="lp-ai" id="aiBox">
+                <div class="lp-ai-h"><span>✨ AI pre-flight check</span><button type="button" class="lp-ai-btn" id="aiTips" disabled>Get AI tips</button></div>
+                <div id="aiOut" class="lp-ai-out"><p class="lp-ai-empty">Select leads and a template — the check runs automatically.</p></div>
+            </div>
+
             <button type="submit" form="sendForm" class="cs-go" id="sendBtn" disabled>
                 <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.8l-12-7.5A1 1 0 0 0 7 4.5Z"/></svg>
                 <span><span id="sendVerb">Send to</span> <span id="sendCount">0</span> <span id="sendNoun">Leads</span></span>
@@ -590,8 +651,89 @@
         step('stMsg', !!tplSel.value, tplSel.value ? tplSel.selectedOptions[0].text : 'Choose a template');
         const whenTxt = later ? (at ? 'Scheduled · ' + new Date(at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + ' IST' : 'Pick a time') : 'Send now';
         step('stSend', n > 0 && !!tplSel.value && (!later || !!at), whenTxt);
+        updateLaunch(n, later, at, whenTxt);
         renderPreview();
     }
+    /* ── Launch panel: checklist, time estimate, AI pre-flight ── */
+    const accSel = document.getElementById('accSel'), thrSel = document.getElementById('throttle');
+    const aiOut = document.getElementById('aiOut'), aiTips = document.getElementById('aiTips');
+    const escH = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    let aiKey = '', aiTimer = null, aiSeq = 0;
+    function mark(id, ok, txt) { const li = document.getElementById(id); li.classList.toggle('ok', ok); li.querySelector('small').textContent = txt; }
+    function updateLaunch(n, later, at, whenTxt) {
+        const acc = accSel && accSel.selectedOptions[0];
+        const quota = acc && acc.dataset.quota !== undefined ? +acc.dataset.quota : 0;
+        mark('pAud', n > 0, n ? `${n} lead${n === 1 ? '' : 's'}${allMatching ? ' · all matching' : ''}` : 'Select leads');
+        mark('pMsg', !!tplSel.value, tplSel.value ? tplSel.selectedOptions[0].text : 'Pick a template');
+        mark('pFrom', hasAccount && !!acc, hasAccount && acc ? `${quota} left today · ${acc.dataset.email}` : 'Connect a Gmail account');
+        mark('pWhen', !later || !!at, whenTxt);
+        const ready = ['pAud', 'pMsg', 'pFrom', 'pWhen'].filter(id => document.getElementById(id).classList.contains('ok')).length;
+        const pc = document.getElementById('preCount'); pc.textContent = ready === 4 ? 'Ready ✓' : `${ready} / 4 ready`; pc.classList.toggle('ok', ready === 4);
+        const eta = document.getElementById('sendEta');
+        if (n && hasAccount) {
+            const gap = +(thrSel ? thrSel.value : 2) || 2, today = later ? n : Math.min(n, quota), rest = n - today;
+            const mins = Math.max(1, Math.ceil(today * (gap + 1) / 60));
+            eta.innerHTML = later ? `⏱ All <b>${n}</b> go out from the scheduled time, about <b>${mins} min</b> per ${quota || n} emails.`
+                : `⏱ <b>${today}</b> today in about <b>${mins < 60 ? mins + ' min' : (mins / 60).toFixed(1) + ' h'}</b>` + (rest ? ` · <b>${rest}</b> continue tomorrow (daily limit)` : '') + '.';
+            eta.hidden = false;
+        } else eta.hidden = true;
+        aiTips.disabled = !(n && tplSel.value);
+        const key = [n, tplSel.value, allMatching, accSel ? accSel.value : ''].join('|');
+        if (n && tplSel.value && key !== aiKey) { aiKey = key; clearTimeout(aiTimer); aiTimer = setTimeout(() => runCheck(false), 600); }
+        if (!(n && tplSel.value)) { aiKey = ''; aiOut.innerHTML = '<p class="lp-ai-empty">Select leads and a template — the check runs automatically.</p>'; }
+    }
+    function nextAt(hour) {
+        const d = new Date(); d.setMinutes(0, 0, 0);
+        if (d.getHours() >= hour) d.setDate(d.getDate() + 1);
+        d.setHours(hour);
+        while ([0, 6].includes(d.getDay())) d.setDate(d.getDate() + 1);      // skip weekends
+        const p = x => String(x).padStart(2, '0');
+        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(hour)}:00`;
+    }
+    async function runCheck(withAi) {
+        const seq = ++aiSeq;
+        if (withAi) { aiTips.disabled = true; aiTips.textContent = 'Thinking…'; }
+        else aiOut.innerHTML = '<div class="cs-skel"></div><div class="cs-skel" style="width:70%"></div><div class="cs-skel" style="width:85%"></div>';
+        const fd = new FormData();
+        fd.append('csrfmiddlewaretoken', document.querySelector('[name=csrfmiddlewaretoken]').value);
+        fd.append('template_id', tplSel.value);
+        fd.append('account_id', accSel ? accSel.value : '');
+        fd.append('all_matching', allMatching ? '1' : '');
+        fd.append('filters', document.querySelector('#sendForm [name=filters]').value);
+        fd.append('ids', rcps.filter(c => c.checked).map(c => c.value).join(','));
+        if (withAi) fd.append('ai', '1');
+        let d;
+        try { d = await (await fetch("{% url 'email_ai_preflight' %}", { method: 'POST', body: fd })).json(); }
+        catch (_) { d = { ok: false, error: 'Could not run the check. Try again.' }; }
+        if (seq !== aiSeq) return;
+        aiTips.textContent = 'Get AI tips'; aiTips.disabled = false;
+        if (!d.ok) { aiOut.innerHTML = `<p class="lp-ai-empty">${escH(d.error || 'Check failed.')}</p>`; return; }
+        const sc = d.score >= 80 ? '#10b981' : d.score >= 55 ? '#f59e0b' : '#ef4444';
+        const failed = d.checks.filter(c => !c.ok);
+        let h = `<div class="lp-ai-row"><span class="cs-score" style="--v:${d.score};--sc:${sc}"><span>${d.score}</span></span>
+            <div><b>Message quality ${d.score >= 80 ? 'looks good' : d.score >= 55 ? 'is OK' : 'needs work'}</b><br>
+            <span style="color:#6b7280">${failed.length ? esc(failed.map(c => c.text).join(' · ')) : 'Subject, wording and personalisation all pass'}</span></div></div>
+            <div class="cs-exp"><div><b>≈ ${d.expected.opens}</b><small>expected opens (${d.expected.open_rate}%)</small></div>
+            <div><b>≈ ${d.expected.replies}</b><small>expected replies</small></div></div>
+            <div class="cs-best"><div><b>🕐 Best time: ${escH(d.best_time.label)}</b><small>${escH(d.best_time.why)}</small></div>
+            <button type="button" data-hour="${d.best_time.hour}">Schedule</button></div>`;
+        if (d.warnings.length) h += '<ul class="cs-warn">' + d.warnings.map(w => `<li class="${w.level}">${escH(w.text)}${w.action === 'verify' ? ' <a href="#verifyBox">Verify now</a>' : ''}</li>`).join('') + '</ul>';
+        if (d.tips && d.tips.length) h += '<ol class="cs-tips">' + d.tips.map(t => `<li>${escH(t)}</li>`).join('') + '</ol>';
+        else if (withAi) h += '<p class="lp-ai-empty">AI is not available right now — check Integrations → AI.</p>';
+        h += `<p class="lp-ai-empty" style="font-size:11px;">Expected numbers are based on ${escH(d.expected.source)}.</p>`;
+        aiOut.innerHTML = h;
+        const b = aiOut.querySelector('.cs-best button');
+        b.onclick = () => {
+            document.querySelector('[name=schedule][value=later]').checked = true;
+            document.getElementById('whenBox').hidden = false;
+            document.getElementById('whenAt').value = nextAt(+b.dataset.hour);
+            sync(); document.getElementById('whenBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        };
+    }
+    aiTips.addEventListener('click', () => runCheck(true));
+    accSel && accSel.addEventListener('change', sync);
+    thrSel && thrSel.addEventListener('change', sync);
+
     document.querySelectorAll('[name=schedule]').forEach(r => r.addEventListener('change', () => {
         document.getElementById('whenBox').hidden = document.querySelector('[name=schedule]:checked').value !== 'later'; sync();
     }));

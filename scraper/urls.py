@@ -59,6 +59,7 @@ urlpatterns = [
     path('email/ai/subjects/', marketer_views.ai_subjects, name='email_ai_subjects'),
     path('email/ai/rewrite/', marketer_views.ai_rewrite, name='email_ai_rewrite'),
     path('email/ai/review/', marketer_views.ai_review, name='email_ai_review'),
+    path('email/ai/preflight/', marketer_views.ai_preflight, name='email_ai_preflight'),
     path('email/test/send/', marketer_views.send_test, name='email_send_test'),
     path('email/history/live/', marketer_views.history_live, name='email_history_live'),
     path('email/history/<int:log_id>/status/', marketer_views.log_status, name='email_log_status'),

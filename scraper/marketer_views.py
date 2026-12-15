@@ -334,6 +334,102 @@ def ai_review(request):
                          'tips': r['tips']})
 
 
+DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+
+
+def _best_send_time():
+    """When your past emails got opened most (IST), from real sends with enough volume."""
+    by_hour, by_day = defaultdict(lambda: [0, 0]), defaultdict(lambda: [0, 0])
+    for sent_at, opened in (EmailLog.objects.filter(status='sent', is_test=False, sent_at__isnull=False)
+                            .values_list('sent_at', 'opened_count')[:5000]):
+        t = timezone.localtime(sent_at)
+        for bucket, key in ((by_hour, t.hour), (by_day, t.weekday())):
+            bucket[key][0] += 1
+            bucket[key][1] += 1 if opened else 0
+    hours = [(o / n, h, n) for h, (n, o) in by_hour.items() if n >= 15]
+    days = [(o / n, d, n) for d, (n, o) in by_day.items() if n >= 15]
+    if len(hours) >= 2 and max(hours)[0] > 0:
+        rate, h, n = max(hours)
+        day = f'{DAYS[max(days)[1]]}, ' if len(days) >= 2 and max(days)[0] > 0 else ''
+        label = f'{day}{datetime(2000, 1, 1, h).strftime("%I %p").lstrip("0")}–{datetime(2000, 1, 1, (h + 1) % 24).strftime("%I %p").lstrip("0")} IST'
+        return {'label': label, 'hour': h, 'why': f'{round(rate * 100)}% of emails sent at this hour were opened ({n} sent)',
+                'from_data': True}
+    return {'label': 'Tue–Thu, 10–11 AM IST', 'hour': 10, 'from_data': False,
+            'why': 'Not enough history yet — this is the usual best window for Indian B2B inboxes'}
+
+
+@require_POST
+def ai_preflight(request):
+    """Check a send before it goes: message quality, expected results, best time, audience risks."""
+    from django.http import QueryDict
+    from .ai_service import review_email
+    from .email_views import filtered_leads
+    tpl = EmailTemplate.objects.filter(id=request.POST.get('template_id') or 0).first()
+    if not tpl:
+        return JsonResponse({'ok': False, 'error': 'Pick a template first.'})
+    if request.POST.get('all_matching') == '1':
+        places, _ = filtered_leads(QueryDict(request.POST.get('filters', '')))
+    else:
+        ids = [int(i) for i in request.POST.get('ids', '').split(',') if i.isdigit()][:5000]
+        places = Place.objects.filter(id__in=ids)
+    places = places.exclude(email='')
+    n = places.count()
+
+    review = review_email(tpl.subject, tpl.body_html) if request.POST.get('ai') == '1' else None
+    if review is None:                       # fast path: deterministic checks only, no AI call
+        from .ai_service import SPAM_WORDS
+        import re as _re
+        plain = _re.sub(r'\s+', ' ', _re.sub(r'<[^>]+>', ' ', tpl.body_html or '')).strip()
+        found = [w for w in SPAM_WORDS if w in (tpl.subject + ' ' + plain).lower()]
+        checks = [(8 <= len(tpl.subject) <= 60, f'Subject {len(tpl.subject)} characters'),
+                  (not found, 'No spam trigger words' if not found else 'Spam words: ' + ', '.join(found[:4])),
+                  ('{{short_name}}' in tpl.body_html + tpl.subject or '{{name}}' in tpl.body_html + tpl.subject,
+                   'Personalised with the company name')]
+        review = {'score': round(100 * sum(ok for ok, _ in checks) / len(checks)), 'checks': checks, 'tips': []}
+
+    # Expected results from this template's history, else from all your sends.
+    hist = EmailLog.objects.filter(status='sent', is_test=False)
+    t_hist = hist.filter(template=tpl)
+    base, source = (t_hist, 'this template') if t_hist.count() >= 20 else (hist, 'all your past emails')
+    agg = base.aggregate(n=Count('id'), o=Count('id', filter=Q(opened_count__gt=0)),
+                         r=Count('id', filter=Q(replied_at__isnull=False)), f=Count('id'))
+    fails = EmailLog.objects.filter(is_test=False, status='failed').count()
+    total_all = hist.count() + fails
+    rates = {'open': agg['o'] / agg['n'] if agg['n'] else 0.12, 'reply': agg['r'] / agg['n'] if agg['n'] else 0.01,
+             'fail': fails / total_all if total_all else 0.05}
+    expected = {'opens': round(n * (1 - rates['fail']) * rates['open']), 'replies': round(n * (1 - rates['fail']) * rates['reply']),
+                'open_rate': round(rates['open'] * 100, 1), 'source': source if agg['n'] else 'typical cold email rates'}
+
+    # Audience risks.
+    warn = []
+    unchecked = places.filter(email_status='').count()
+    risky = places.filter(email_status='risky').count()
+    if n and unchecked / n > 0.3:
+        warn.append({'level': 'warn', 'text': f'{unchecked} of {n} emails are not verified yet — verify first to avoid bounces.',
+                     'action': 'verify'})
+    if risky:
+        warn.append({'level': 'info', 'text': f'{risky} address{"es" if risky != 1 else ""} are on catch-all servers (may not be read).'})
+    week = timezone.now() - timedelta(days=7)
+    recent = places.filter(email__in=EmailLog.objects.filter(status='sent', is_test=False, sent_at__gte=week)
+                           .values('to_email')).count()
+    if recent:
+        warn.append({'level': 'warn', 'text': f'{recent} of these got an email in the last 7 days — mailing again this soon hurts replies.'})
+    free = sum(1 for e in places.values_list('email', flat=True)[:5000]
+               if e.lower().endswith(('@gmail.com', '@yahoo.com', '@yahoo.co.in', '@outlook.com', '@hotmail.com')))
+    if n:
+        warn.append({'level': 'info', 'text': f'{free} Gmail/Yahoo and {n - free} company addresses.'})
+
+    acc = EmailAccount.objects.filter(id=request.POST.get('account_id') or 0).first()
+    quota = acc.quota_remaining if acc else 0
+    if acc and n > quota:
+        warn.append({'level': 'info', 'text': f'{min(n, quota)} go today; the other {n - quota} continue automatically '
+                                              f'after the daily limit resets.'})
+
+    return JsonResponse({'ok': True, 'n': n, 'score': review['score'],
+                         'checks': [{'ok': bool(ok), 'text': t} for ok, t in review['checks']], 'tips': review['tips'],
+                         'expected': expected, 'best_time': _best_send_time(), 'warnings': warn})
+
+
 # ════════════════════════════════════════════════════════════════
 # Test send: mail it to yourself, watch opens and clicks live
 # ════════════════════════════════════════════════════════════════

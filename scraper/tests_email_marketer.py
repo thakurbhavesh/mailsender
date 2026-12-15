@@ -811,3 +811,14 @@ class RepliesFollowupJunkCompareTests(TestCase):
         self.assertTrue(any(row['name'] == 'Pune' for row in r.context['cities']))
         self.assertEqual({t['name'] for t in r.context['types']}, {'Company domain', 'Gmail / Yahoo / Outlook'})
         self.assertEqual(self.client.get('/email/campaigns/compare/').status_code, 200)
+
+    def test_preflight_check(self):
+        r = self.client.post('/email/ai/preflight/', {'template_id': self.tpl.id, 'ids': f'{self.p1.id},{self.p2.id}',
+                                                      'account_id': self.acc.id})
+        d = r.json()
+        self.assertTrue(d['ok'])
+        self.assertEqual(d['n'], 2)
+        self.assertIn('label', d['best_time'])
+        self.assertIn('opens', d['expected'])
+        self.assertTrue(any('last 7 days' in w['text'] for w in d['warnings']))   # both were mailed 3 days ago
+        self.assertEqual(self.client.post('/email/ai/preflight/', {}).json()['ok'], False)
