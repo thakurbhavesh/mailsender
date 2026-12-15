@@ -443,6 +443,8 @@ class EmailLog(models.Model):
     clicks = models.JSONField(default=list, blank=True,
                               help_text='List of {url, at} per click')
     user_agent = models.CharField(max_length=300, blank=True, default='')
+    # Opens/clicks ignored as automatic: security scanners in the first seconds, or views of a bounce notice.
+    bot_hits = models.IntegerField(default=0)
 
     # Delivery failures the SMTP server reported outright, as opposed to a
     # send that left but was rejected later.

@@ -108,7 +108,12 @@ def apply_bounce(account, recipient, kind, reason, when):
         log.bounce_reason = reason[:300]
         log.status = 'failed'
         log.error_message = f'Bounced: {_short(reason)}'
-        log.save(update_fields=['bounced', 'bounced_at', 'bounce_reason', 'status', 'error_message'])
+        # Any "open" so far came from viewing the bounce notice, not from the recipient.
+        log.bot_hits = (log.bot_hits or 0) + (log.opened_count or 0) + (log.clicked_count or 0)
+        log.opened_count, log.clicked_count, log.clicks = 0, 0, []
+        log.opened_at = log.last_opened_at = None
+        log.save(update_fields=['bounced', 'bounced_at', 'bounce_reason', 'status', 'error_message', 'bot_hits',
+                                'opened_count', 'clicked_count', 'clicks', 'opened_at', 'last_opened_at'])
         if not log.is_test:
             Suppression.add(recipient, reason='bounced', place=log.place, note=_short(reason))
         return True

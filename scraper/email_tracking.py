@@ -20,10 +20,32 @@ TRANSPARENT_GIF = base64.b64decode(
 )
 
 
+# Mail security scanners (Microsoft Defender, Mimecast, Proofpoint, Google...) fetch images and
+# follow every link within seconds of delivery. A person does not open a cold email that fast.
+BOT_WINDOW_SECONDS = 60
+
+
+def is_automatic(log, now=None):
+    """True when a hit on this email cannot be a real person reading it."""
+    if log.bounced or log.status == 'failed':
+        # The only way to "open" a bounced email is viewing the bounce notice, which quotes it.
+        return True
+    if log.is_test:
+        return False        # you open your own test straight away to check tracking
+    now = now or timezone.now()
+    return bool(log.sent_at and (now - log.sent_at).total_seconds() < BOT_WINDOW_SECONDS)
+
+
+def _count_bot(log):
+    EmailLog.objects.filter(pk=log.pk).update(bot_hits=(log.bot_hits or 0) + 1)
+
+
 def open_pixel(request, token):
     """Tracking pixel — fires when email is opened. Returns 1x1 GIF."""
     log = EmailLog.objects.filter(open_token=token).first()
-    if log:
+    if log and is_automatic(log):
+        _count_bot(log)
+    elif log:
         now = timezone.now()
         if not log.opened_at:
             log.opened_at = now
@@ -49,7 +71,9 @@ def click_redirect(request, token):
         target = '/'
 
     log = EmailLog.objects.filter(open_token=token).first()
-    if log:
+    if log and is_automatic(log):
+        _count_bot(log)
+    elif log:
         clicks = log.clicks or []
         clicks.append({
             'url': target[:500],

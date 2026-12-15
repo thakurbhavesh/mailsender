@@ -51,12 +51,13 @@
                     <div><b>{% if log.status == 'sent' %}Sent{% elif log.status == 'failed' %}Not delivered{% else %}Waiting to send{% endif %}</b>
                     <span class="ui-muted">{{ log.sent_at|default:log.created_at|date:'d M Y, H:i' }} IST</span></div></li>
                 <li><span class="dot {% if log.opened_count %}done{% else %}wait{% endif %}">👁</span>
-                    <div><b>{% if log.opened_count %}Opened {{ log.opened_count }} time{{ log.opened_count|pluralize }}{% else %}Not opened yet{% endif %}</b>
+                    <div><b>{% if log.opened_count %}Opened {{ log.opened_count }} time{{ log.opened_count|pluralize }}{% elif log.status == 'failed' %}Not delivered, so not opened{% else %}Not opened yet{% endif %}</b>
                     {% if log.opened_at %}<span class="ui-muted">First {{ log.opened_at|date:'d M, H:i' }} IST{% if log.last_opened_at and log.last_opened_at != log.opened_at %} · last {{ log.last_opened_at|date:'d M, H:i' }}{% endif %}</span>{% endif %}</div></li>
                 <li><span class="dot {% if log.clicked_count %}done{% else %}wait{% endif %}">🔗</span>
                     <div><b>{% if log.clicked_count %}Clicked {{ log.clicked_count }} time{{ log.clicked_count|pluralize }}{% else %}No link clicked{% endif %}</b>
                     {% for c in log.clicks|slice:"-3:" %}<div class="ld-click">{{ c.url|truncatechars:60 }}</div>{% endfor %}</div></li>
             </ol>
+            {% if log.bot_hits %}<p class="ui-hint" style="margin:0 0 6px;">🛡️ {{ log.bot_hits }} automatic hit{{ log.bot_hits|pluralize }} ignored ({% if log.bounced %}viewing the bounce notice{% else %}mail security scanners checking the email within a minute of delivery{% endif %}) — only real people are counted.</p>{% endif %}
             <p class="ui-hint" style="margin:0;">Opens count when the recipient's mail app loads images, so some opens are missed and some apps (Apple Mail) open every message automatically.</p>
         </section>
 

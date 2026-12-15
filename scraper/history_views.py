@@ -60,9 +60,9 @@ def _filtered(request):
     logs = base
     st = f['status']
     if st == 'opened':
-        logs = logs.filter(opened_count__gt=0)
+        logs = logs.filter(status='sent', opened_count__gt=0)
     elif st == 'clicked':
-        logs = logs.filter(clicked_count__gt=0)
+        logs = logs.filter(status='sent', clicked_count__gt=0)
     elif st in ('sent', 'failed', 'queued'):
         logs = logs.filter(status=st)
     order = {'oldest': ['created_at'], 'opens': ['-opened_count', '-created_at'],
@@ -126,7 +126,8 @@ def email_history(request):
 
     counts = {
         '': base.count(), 'sent': base.filter(status='sent').count(),
-        'opened': base.filter(opened_count__gt=0).count(), 'clicked': base.filter(clicked_count__gt=0).count(),
+        'opened': base.filter(status='sent', opened_count__gt=0).count(),
+        'clicked': base.filter(status='sent', clicked_count__gt=0).count(),
         'failed': base.filter(status='failed').count(),
     }
     try:

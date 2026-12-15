@@ -610,3 +610,36 @@ class EmailVerifyTests(TestCase):
         r = self.client.get('/email/compose/bulk/?mailed=all&q=Co')
         self.assertContains(r, 'allMatching = true')
         self.assertContains(r, 'Verify matching emails')
+
+
+class TrackingAccuracyTests(TestCase):
+    def setUp(self):
+        from datetime import timedelta
+        self.old = timezone.now() - timedelta(hours=2)
+
+    def _log(self, **kw):
+        base = dict(to_email='p@x.test', subject='s', body_html='b', status='sent', open_token=kw.pop('tok'),
+                    sent_at=self.old)
+        base.update(kw)
+        return EmailLog.objects.create(**base)
+
+    def test_scanner_and_bounce_hits_are_not_counted(self):
+        real = self._log(tok='real')
+        fresh = self._log(tok='fresh', sent_at=timezone.now())
+        bounced = self._log(tok='bnc', status='failed', bounced=True)
+        for t in ('real', 'fresh', 'bnc'):
+            self.client.get(f'/t/o/{t}.gif')
+            self.client.get(f'/t/c/{t}/?u=https://thechatnest.com')
+        real.refresh_from_db(); fresh.refresh_from_db(); bounced.refresh_from_db()
+        self.assertEqual((real.opened_count, real.clicked_count, real.bot_hits), (1, 1, 0))
+        self.assertEqual((fresh.opened_count, fresh.clicked_count, fresh.bot_hits), (0, 0, 2))
+        self.assertEqual((bounced.opened_count, bounced.clicked_count, bounced.bot_hits), (0, 0, 2))
+
+    def test_bounce_clears_earlier_opens(self):
+        from .email_bounces import apply_bounce
+        from .models import EmailAccount
+        acc = EmailAccount.objects.create(name='S', email='s@example.com', app_password='x' * 16)
+        log = self._log(tok='b2', account=acc, opened_count=2, opened_at=self.old)
+        apply_bounce(acc, 'p@x.test', 'hard', '550 5.1.1 no such user', timezone.now())
+        log.refresh_from_db()
+        self.assertEqual((log.status, log.opened_count, log.bot_hits), ('failed', 0, 2))
