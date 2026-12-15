@@ -437,7 +437,7 @@ def _rules_only_count():
 
 
 LEAD_FILTER_KEYS = ('q', 'cat', 'state', 'city', 'lead_status', 'min_score', 'rating', 'reviews',
-                    'has_phone', 'has_website', 'added', 'dupes', 'job')
+                    'has_phone', 'has_website', 'added', 'dupes', 'job', 'guessed')
 
 
 def filtered_leads(params):
@@ -463,6 +463,12 @@ def filtered_leads(params):
     places = (Place.objects.exclude(email='').select_related('job')
               .annotate(was_mailed=Exists(sent_to),
                         last_mailed=Subquery(sent_to.order_by('-sent_at').values('sent_at')[:1])))
+    # Never list addresses that bounced or unsubscribed, and leave out guessed info@ addresses
+    # (they bounce often) unless asked for.
+    from .models import Suppression
+    places = places.exclude(email__in=Suppression.objects.values('email'))
+    if f['guessed'] != '1':
+        places = places.filter(email_guessed=False)
     if f['dupes'] != '1':
         # One row per email address: keep the first-added lead for each address.
         first = (Place.objects.exclude(email='').values('email').annotate(keep=Min('id')).values('keep'))
@@ -526,6 +532,7 @@ _FILTER_LABELS = {
     'rating': lambda v: f'★ {v}+', 'reviews': lambda v: f'{v}+ reviews', 'has_phone': lambda v: 'Has phone',
     'has_website': lambda v: 'Has website', 'added': lambda v: f'Added in last {v} days',
     'min_score': lambda v: f'Score {v}+', 'dupes': lambda v: 'Showing duplicate emails',
+    'guessed': lambda v: 'Including guessed emails',
     'lead_status': lambda v: dict(Place.LEAD_STATUS_CHOICES).get(v, v), 'q': lambda v: f'“{v}”',
     'cat': lambda v: v[2:], 'state': lambda v: v, 'city': lambda v: v, 'job': lambda v: f'Job #{v}',
 }
@@ -558,7 +565,10 @@ def compose_bulk(request):
             if k == 'state':
                 rest.pop('city', None)
             chips.append({'label': _FILTER_LABELS[k](f[k]), 'url': '?' + rest.urlencode()})
-    more_open = any(f[k] for k in ('min_score', 'rating', 'reviews', 'has_phone', 'has_website', 'added', 'dupes'))
+    more_open = any(f[k] for k in ('min_score', 'rating', 'reviews', 'has_phone', 'has_website', 'added', 'dupes', 'guessed'))
+    from .models import Suppression
+    guessed_hidden = 0 if f['guessed'] == '1' else Place.objects.filter(email_guessed=True).exclude(email='').count()
+    blocked = Suppression.objects.count()
     dupes_hidden = 0
     if f['dupes'] != '1':
         dupes_hidden = Place.objects.exclude(email='').count() - Place.objects.exclude(email='').values('email').distinct().count()
@@ -567,6 +577,7 @@ def compose_bulk(request):
         'qs': params.urlencode(), 'tab_qs': tab_params.urlencode(),
         'filter_qs': params.urlencode(),
         'has_filters': bool(chips), 'chips': chips, 'more_open': more_open, 'dupes_hidden': dupes_hidden,
+        'guessed_hidden': guessed_hidden, 'blocked_count': blocked,
         'page': page, 'all_count': paginator.count,
         'tab_counts': f['tab_counts'], 'mailed': f['mailed'], 'sort': f['sort'],
         'accounts': accounts, 'templates': templates, 'default_account': default_acc,

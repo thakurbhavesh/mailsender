@@ -491,3 +491,69 @@ class AssistantExtraTests(TestCase):
         self.assertFalse(_public_host('localhost'))
         self.assertFalse(_public_host('127.0.0.1'))
         self.assertIsNone(_fetch_text('http://127.0.0.1:8000/'))
+
+
+HARD_DSN = (b"From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>\r\nDate: Tue, 15 Dec 2026 06:14:00 +0000\r\n"
+            b"Subject: Delivery Status Notification (Failure)\r\nX-Failed-Recipients: info@nope.test\r\nMIME-Version: 1.0\r\n"
+            b"Content-Type: multipart/report; report-type=delivery-status; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: text/plain\r\n\r\n"
+            b"Address not found\r\nYour message wasn't delivered to info@nope.test because the address couldn't be found.\r\n\r\n"
+            b"--B\r\nContent-Type: message/delivery-status\r\n\r\nReporting-MTA: dns; googlemail.com\r\n\r\n"
+            b"Final-Recipient: rfc822; info@nope.test\r\nAction: failed\r\nStatus: 5.1.1\r\n"
+            b"Diagnostic-Code: smtp; 550 5.1.1 The email account that you tried to reach does not exist.\r\n\r\n--B--\r\n")
+SOFT_DSN = (b"From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>\r\nDate: Tue, 15 Dec 2026 06:20:00 +0000\r\n"
+            b"Subject: Delivery Status Notification (Delay)\r\nMIME-Version: 1.0\r\nContent-Type: text/plain\r\n\r\n"
+            b"Delivery incomplete\r\nThere was a temporary problem delivering your message to info@slow.test. Gmail will retry.\r\n")
+
+
+@override_settings(ALLOWED_HOSTS=['testserver'])
+class BounceTests(TestCase):
+    def setUp(self):
+        from .models import EmailAccount
+        self.acc = EmailAccount.objects.create(name='S', email='s@example.com', app_password='x' * 16)
+        sent = timezone.make_aware(timezone.datetime(2026, 12, 15, 6, 0))
+        self.hard = EmailLog.objects.create(account=self.acc, to_email='info@nope.test', subject='s', body_html='b', status='sent', sent_at=sent)
+        self.soft = EmailLog.objects.create(account=self.acc, to_email='info@slow.test', subject='s', body_html='b', status='sent', sent_at=sent)
+
+    def test_parse_hard_and_soft(self):
+        from .email_bounces import parse_dsn
+        _, items = parse_dsn(HARD_DSN)
+        self.assertEqual(items[0][:2], ('info@nope.test', 'hard'))
+        self.assertIn('does not exist', items[0][2])
+        _, items = parse_dsn(SOFT_DSN)
+        self.assertEqual(items[0][:2], ('info@slow.test', 'soft'))
+
+    def test_apply_marks_failed_and_blocks_the_address(self):
+        from .email_bounces import apply_bounce, parse_dsn
+        from .models import Suppression
+        for raw in (HARD_DSN, SOFT_DSN):
+            when, items = parse_dsn(raw)
+            for r, k, reason in items:
+                apply_bounce(self.acc, r, k, reason, when)
+        self.hard.refresh_from_db(); self.soft.refresh_from_db()
+        self.assertEqual((self.hard.status, self.hard.bounced, self.hard.error_message), ('failed', True, 'Bounced: Address does not exist'))
+        self.assertTrue(Suppression.blocks('info@nope.test'))
+        self.assertEqual((self.soft.status, self.soft.bounced), ('sent', False))
+        self.assertTrue(self.soft.bounce_reason.startswith('Delayed'))
+        self.assertFalse(Suppression.blocks('info@slow.test'))
+        when, items = parse_dsn(HARD_DSN)                                # running again changes nothing
+        self.assertFalse(apply_bounce(self.acc, items[0][0], 'hard', items[0][2], when))
+
+    def test_guessed_and_blocked_emails_stay_out_of_campaigns(self):
+        from .models import Suppression
+        user = User.objects.create_user('mkt8', password='x')
+        CallerProfile.objects.create(user=user, role='email_marketer')
+        self.client.force_login(user)
+        job = ScrapeJob.objects.create(search_term='t')
+        Place.objects.create(job=job, unique_key='g', name='Guessed Co', email='info@guess.test', email_guessed=True)
+        Place.objects.create(job=job, unique_key='b', name='Bounced Co', email='x@bounced.test')
+        Place.objects.create(job=job, unique_key='o', name='Good Co', email='hi@good.test')
+        Suppression.add('x@bounced.test', reason='bounced')
+        names = lambda qs: {p.name for p in self.client.get('/email/compose/bulk/' + qs).context['page'].object_list}
+        self.assertEqual(names(''), {'Good Co'})
+        self.assertEqual(names('?guessed=1'), {'Good Co', 'Guessed Co'})
+
+    def test_platform_domains_are_never_guessed(self):
+        from .enrichment import is_platform_domain
+        self.assertTrue(is_platform_domain('instagram.com'))
+        self.assertTrue(is_platform_domain('www.youtube.com'))
+        self.assertFalse(is_platform_domain('acme.com'))

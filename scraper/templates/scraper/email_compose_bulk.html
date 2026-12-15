@@ -277,6 +277,7 @@
                         <label><input type="checkbox" name="has_phone" value="1" {% if f.has_phone == '1' %}checked{% endif %}> Has phone</label>
                         <label><input type="checkbox" name="has_website" value="1" {% if f.has_website == '1' %}checked{% endif %}> Has website</label>
                         <label title="By default each email address is listed once"><input type="checkbox" name="dupes" value="1" {% if f.dupes == '1' %}checked{% endif %}> Show duplicate emails</label>
+                        <label title="Guessed info@ addresses were not found on the website and often bounce"><input type="checkbox" name="guessed" value="1" {% if f.guessed == '1' %}checked{% endif %}> Include guessed emails (may bounce)</label>
                     </div>
                 </div>
             </details>
@@ -304,6 +305,7 @@
                 </select>
                 {% if page.object_list %}<span class="cs-selcount" aria-live="polite"><b id="selCount">0</b> selected</span>{% endif %}
             </div>
+            {% if guessed_hidden or blocked_count %}<p class="cs-hint" style="margin:-4px 0 4px;">🛡️ Hidden to protect your Gmail: {% if guessed_hidden %}{{ guessed_hidden }} guessed address{{ guessed_hidden|pluralize:"es" }} (not found on their website){% endif %}{% if guessed_hidden and blocked_count %} and {% endif %}{% if blocked_count %}{{ blocked_count }} bounced or unsubscribed{% endif %}.</p>{% endif %}
             {% if dupes_hidden %}<p class="cs-hint" style="margin:-4px 0 10px;">{{ dupes_hidden }} leads share an email with another lead — each address is listed once, so nobody gets the same mail twice.</p>{% endif %}
         </form>
 
@@ -323,7 +325,7 @@
                     <tr>
                         <td><input type="checkbox" form="sendForm" name="place_ids" value="{{ p.id }}" class="rcp" aria-label="Select {{ p.name }}"
                             data-name="{{ p.name }}" data-category="{{ p.category }}" data-address="{{ p.address }}" data-phone="{{ p.phone }}" data-website="{{ p.website }}" data-rating="{{ p.rating|default_if_none:'' }}"></td>
-                        <td><div class="cs-name" title="{{ p.name }}">{{ p.name }}</div><div class="cs-mail">{{ p.email }}{% if p.last_mailed %}<span class="cs-tag done" title="Last mailed {{ p.last_mailed|date:'d M Y, H:i' }}">Mailed {{ p.last_mailed|date:'j M' }}</span>{% elif mailed != 'new' %}<span class="cs-tag new">New</span>{% endif %}</div></td>
+                        <td><div class="cs-name" title="{{ p.name }}">{{ p.name }}</div><div class="cs-mail">{{ p.email }}{% if p.last_mailed %}<span class="cs-tag done" title="Last mailed {{ p.last_mailed|date:'d M Y, H:i' }}">Mailed {{ p.last_mailed|date:'j M' }}</span>{% elif mailed != 'new' %}<span class="cs-tag new">New</span>{% endif %}{% if p.email_guessed %}<span class="cs-tag done" title="Not found on their website — guessed, may bounce">Guessed</span>{% endif %}</div></td>
                         <td><span class="score-pill score-{% if p.lead_score >= 70 %}hi{% elif p.lead_score >= 40 %}md{% else %}lo{% endif %}">{{ p.lead_score }}</span></td>
                         <td class="cs-cat" title="{{ p.category }}">{{ p.category|default:"—"|truncatechars:24 }}</td>
                         <td class="cs-cat" title="{{ p.address }}">{% if p.city %}<b style="color:var(--text);font-weight:600;">{{ p.city }}</b>{% endif %}{% if p.state and p.state != p.city %}<div>{{ p.state }}</div>{% endif %}{% if not p.city and not p.state %}—{% endif %}</td>

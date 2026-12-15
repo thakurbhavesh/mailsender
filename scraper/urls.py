@@ -93,6 +93,7 @@ urlpatterns = [
     path('email/campaigns/<int:campaign_id>/cancel/', email_views.campaign_cancel, name='campaign_cancel'),
     path('email/history/', history_views.email_history, name='email_history'),
     path('email/history/export/', history_views.history_export, name='email_history_export'),
+    path('email/history/bounces/', history_views.check_bounces, name='email_check_bounces'),
     path('email/history/<int:log_id>/', email_views.log_detail, name='email_log_detail'),
 
     # AI (Gemini)

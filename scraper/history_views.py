@@ -140,8 +140,9 @@ def email_history(request):
         # A test goes to you but is personalised as a lead: name the person who received it.
         l.display_name = l.to_email.split('@')[0] if (l.is_test or not l.to_name) else lead_short_name(l.to_name)
         l.as_lead = lead_short_name(l.to_name) if l.is_test and l.to_name else ''
-        l.state = ('failed' if l.status == 'failed' else 'sending' if l.status == 'queued' else
-                   'bounced' if l.bounced else 'clicked' if l.clicked_count else 'opened' if l.opened_count else 'delivered')
+        l.state = ('bounced' if l.bounced else 'failed' if l.status == 'failed' else 'sending' if l.status == 'queued' else
+                   'delayed' if (l.bounce_reason or '').startswith('Delayed') and not (l.opened_count or l.clicked_count) else
+                   'clicked' if l.clicked_count else 'opened' if l.opened_count else 'delivered')
 
     params = request.GET.copy()
     params.pop('page', None)
@@ -181,3 +182,24 @@ def history_export(request):
                     'bounced' if l.bounced else l.status, l.opened_count, fmt(l.opened_at), l.clicked_count,
                     fmt(l.sent_at or l.created_at), 'yes' if l.is_test else '', l.error_message[:200]])
     return resp
+
+
+def check_bounces(request):
+    """Read the sending inboxes for bounce notices now (POST)."""
+    from django.contrib import messages
+    from django.shortcuts import redirect
+    from .email_bounces import sync_all
+    if request.method != 'POST':
+        return redirect('email_history')
+    results = sync_all(days=30)
+    hard = sum(r['hard'] for r in results)
+    soft = sum(r['soft'] for r in results)
+    errors = [f"{r['account']}: {r['error']}" for r in results if r['error']]
+    if hard or soft:
+        messages.success(request, f'Checked the inboxes: {hard} email{"s" if hard != 1 else ""} bounced (now marked Failed and blocked), '
+                                  f'{soft} delayed (Gmail is still retrying).')
+    elif not errors:
+        messages.success(request, 'Checked the inboxes: no new bounces.')
+    for e in errors:
+        messages.error(request, e)
+    return redirect(request.META.get('HTTP_REFERER') or 'email_history')

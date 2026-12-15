@@ -51,7 +51,7 @@
     .st { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px; white-space:nowrap; }
     .st::before { content:''; width:6px; height:6px; border-radius:50%; background:currentColor; }
     .st.delivered { background:#dcfce7; color:#15803d; } .st.opened { background:#ede9fe; color:#6d28d9; }
-    .st.clicked { background:#dbeafe; color:#1d4ed8; } .st.failed, .st.bounced { background:#ffe4e6; color:#be123c; } .st.sending { background:#fef3c7; color:#b45309; }
+    .st.clicked { background:#dbeafe; color:#1d4ed8; } .st.failed, .st.bounced { background:#ffe4e6; color:#be123c; } .st.sending, .st.delayed { background:#fef3c7; color:#b45309; }
     :root[data-theme="dark"] .st.delivered { background:#064e3b; color:#6ee7b7; } :root[data-theme="dark"] .st.opened { background:#2e1065; color:#c4b5fd; }
     :root[data-theme="dark"] .st.clicked { background:#1e3a5f; color:#93c5fd; } :root[data-theme="dark"] .st.failed { background:#4c1515; color:#fca5a5; }
     .eh-n { display:inline-flex; align-items:center; gap:5px; font-weight:700; font-size:13px; color:var(--text); }
@@ -66,6 +66,7 @@
 </style>
 
 <div class="viz-root">
+<form method="post" action="{% url 'email_check_bounces' %}" id="bounceForm" onsubmit="this.querySelector('button')">{% csrf_token %}</form>
 <form method="get" id="ehForm">
 <input type="hidden" name="status" value="{{ f.status }}">
 <input type="hidden" name="per_page" value="{{ per_page }}">
@@ -88,6 +89,8 @@
         </div>
     </div>
     <input type="hidden" name="range" value="{{ range_key }}" id="keepRange">
+    <button type="submit" form="bounceForm" class="ui-btn" style="height:44px;" title="Read the sending Gmail inboxes for 'Address not found' notices">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Check bounces now</button>
     <a class="ui-btn primary" href="{% url 'email_history_export' %}?{{ qs }}" style="height:44px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Export Report</a>
 </div>
 
@@ -105,7 +108,7 @@
         <div><div class="v">{{ cur.click_rate }}%</div><div class="l">Clicked · {{ cur.clicked }}</div></div>
         {% if d.click_rate is None %}<span class="eh-chg flat">—</span>{% elif d.click_rate >= 0 %}<span class="eh-chg good">↑ {{ d.click_rate }}%</span>{% else %}<span class="eh-chg bad">↓ {{ d.click_rate|stringformat:'d'|cut:'-' }}%</span>{% endif %}
         <svg class="eh-spark" data-spark="clicked" data-color="--s-click" aria-hidden="true"></svg></div>
-    <div class="eh-kpi k4"><span class="ic" style="background:rgba(244,63,94,.12);color:var(--s-fail);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg></span>
+    <div class="eh-kpi k4" title="Failed includes bounced emails (address not found, mailbox full, blocked)"><span class="ic" style="background:rgba(244,63,94,.12);color:var(--s-fail);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg></span>
         <div><div class="v">{{ cur.fail_rate }}%</div><div class="l">Failed · {{ cur.failed }}</div></div>
         {% if d.fail_rate is None %}<span class="eh-chg flat">—</span>{% elif d.fail_rate > 0 %}<span class="eh-chg bad">↑ {{ d.fail_rate }}%</span>{% else %}<span class="eh-chg good">↓ {{ d.fail_rate|stringformat:'d'|cut:'-' }}%</span>{% endif %}
         <svg class="eh-spark" data-spark="failed" data-color="--s-fail" aria-hidden="true"></svg></div>
@@ -173,7 +176,7 @@
                 </div></td>
                 <td class="ui-muted ui-trunc" title="{{ log.to_email }}">{{ log.to_email }}</td>
                 <td style="min-width:0;"><div class="ui-trunc" title="{{ log.subject }}">{{ log.subject|default:"—" }}</div><div class="ui-muted ui-trunc">{{ log.template.name|default:"Custom message" }}</div></td>
-                <td class="c-state"><span class="st {{ log.state }}" {% if log.error_message %}title="{{ log.error_message }}"{% endif %}>{{ log.state|capfirst }}</span></td>
+                <td class="c-state"><span class="st {{ log.state }}" title="{% if log.bounce_reason %}{{ log.bounce_reason }}{% else %}{{ log.error_message }}{% endif %}">{{ log.state|capfirst }}</span>{% if log.state == 'bounced' %}<div class="ui-muted ui-trunc" style="margin-top:3px;font-size:11.5px;" title="{{ log.bounce_reason }}">{{ log.error_message|cut:'Bounced: ' }}</div>{% endif %}</td>
                 <td class="c-open">{% if log.opened_count %}<span class="eh-n" style="color:#059669;">👁 {{ log.opened_count }}×</span><div class="ui-muted" data-ago="{{ log.last_opened_at|default:log.opened_at|date:'c' }}"></div>{% elif log.status == 'sent' %}<span class="eh-n zero">Not yet</span>{% else %}<span class="eh-n zero">—</span>{% endif %}</td>
                 <td class="c-click">{% if log.clicked_count %}<span class="eh-n" style="color:#2563eb;">🔗 {{ log.clicked_count }}×</span>{% else %}<span class="eh-n zero">—</span>{% endif %}</td>
                 <td><div class="ui-strong" style="font-size:13px;">{{ log.sent_at|default:log.created_at|date:'d M Y' }}</div><div class="ui-muted">{{ log.sent_at|default:log.created_at|date:'h:i A' }}</div></td>
@@ -262,7 +265,7 @@
                 : `<span class="eh-n zero">${r.status === 'sent' ? 'Not yet' : '—'}</span>`;
             tr.querySelector('.c-click').innerHTML = r.clicked ? `<span class="eh-n" style="color:#2563eb;">🔗 ${r.clicked}×</span>` : '<span class="eh-n zero">—</span>';
             const st = tr.querySelector('.c-state .st');
-            if (st && r.status === 'sent' && !st.classList.contains('bounced')) {
+            if (st && r.status === 'sent' && !st.classList.contains('bounced') && !st.classList.contains('delayed')) {
                 const s = r.clicked ? 'clicked' : r.opened ? 'opened' : 'delivered';
                 st.className = 'st ' + s; st.textContent = s[0].toUpperCase() + s.slice(1);
             }

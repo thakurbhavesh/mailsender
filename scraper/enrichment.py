@@ -65,6 +65,18 @@ def _fetch(url, timeout=12):
         return '', f"err: {str(e)[:60]}"
 
 
+# A "website" that is really a profile on one of these is not the business's own domain:
+# guessing info@instagram.com mails Instagram, not the lead.
+PLATFORM_DOMAINS = ('instagram.com', 'facebook.com', 'fb.com', 'youtube.com', 'youtu.be', 'linkedin.com', 'twitter.com', 'x.com',
+                    'google.com', 'goo.gl', 'g.page', 'business.site', 'wa.me', 'whatsapp.com', 'justdial.com', 'indiamart.com',
+                    'sulekha.com', 'tradeindia.com', 'blogspot.com', 'wordpress.com', 'wixsite.com', 'linktr.ee', 'bit.ly')
+
+
+def is_platform_domain(domain):
+    d = (domain or '').lower().removeprefix('www.')
+    return any(d == p or d.endswith('.' + p) for p in PLATFORM_DOMAINS)
+
+
 COMMON_PREFIXES = ['info', 'contact', 'hello', 'sales', 'support', 'office', 'admin', 'team']
 
 
@@ -82,6 +94,9 @@ def _check_mx(domain, timeout=4):
 def _guess_emails(domain, log_lines):
     """Generate likely emails from domain using common prefixes."""
     if not domain:
+        return []
+    if is_platform_domain(domain):
+        log_lines.append(f"  ⚠️ {domain} is a social/listing site, not their own domain — not guessing")
         return []
     if not _check_mx(domain, timeout=4):
         log_lines.append(f"  ⚠️ Domain {domain} not resolvable — skipping guess")
@@ -195,11 +210,13 @@ def enrich_place(place):
             len(e),
         ))
         place.email = priority[0][:255]
+        place.email_guessed = False
         log_lines.append(f"✓ Picked email: {place.email}")
         if len(emails) > 1:
             log_lines.append(f"  (other: {', '.join(list(emails)[:3])})")
     elif guessed_email:
         place.email = guessed_email[:255]
+        place.email_guessed = True
         log_lines.append(f"🎯 Using guessed email: {place.email} (verify before sending)")
     else:
         log_lines.append("✗ No emails found on any page")

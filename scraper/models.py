@@ -96,6 +96,8 @@ class Place(models.Model):
     rating_reviews = models.CharField(max_length=50, blank=True, default='')
     category = models.CharField(max_length=200, blank=True, default='')
     address = models.TextField(blank=True, default='')
+    # Where the email came from: found on the website / typed in, or guessed as info@domain (often bounces).
+    email_guessed = models.BooleanField(default=False, db_index=True)
     # Parsed from the address on save, for location filters. city=None means not parsed yet.
     city = models.CharField(max_length=80, null=True, blank=True, db_index=True)
     state = models.CharField(max_length=60, blank=True, default='', db_index=True)

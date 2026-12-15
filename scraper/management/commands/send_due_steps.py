@@ -81,6 +81,11 @@ class Command(BaseCommand):
                 self.stdout.write('Another run is still going; skipping this tick.')
                 return
 
+            from scraper.email_bounces import sync_all
+            for r in sync_all(days=7):
+                if r['hard'] or r['soft'] or r['error']:
+                    self.stdout.write('bounces %s: hard=%d soft=%d %s' % (r['account'], r['hard'], r['soft'], r['error']))
+
             from scraper.email_service import process_campaigns
             ran = process_campaigns()
             if ran:
