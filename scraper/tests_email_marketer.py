@@ -720,3 +720,94 @@ class CampaignPageTests(TestCase):
         body = r.content.decode('utf-8-sig')
         self.assertIn('b@cafe.test', body)
         self.assertNotIn('a@cafe.test', body)
+
+
+class RepliesFollowupJunkCompareTests(TestCase):
+    def setUp(self):
+        from .models import Campaign, EmailAccount, SequenceEnrollment, EmailSequence
+        self.user = User.objects.create_user('rf', password='x')
+        CallerProfile.objects.create(user=self.user, role='email_marketer')
+        self.client.force_login(self.user)
+        job = ScrapeJob.objects.create(search_term='t')
+        mk = lambda k, e, city='Pune': Place.objects.create(job=job, unique_key=k, name=k, email=e,
+                                                             address=f'Main Road, {city}, Maharashtra 411001')
+        self.p1, self.p2, self.p3 = mk('One', 'one@co.test'), mk('Two', 'two@gmail.com', 'Delhi'), mk('Three', 'three@co.test')
+        self.acc = EmailAccount.objects.create(name='S', email='s@example.com', app_password='x' * 16)
+        self.tpl = EmailTemplate.objects.create(name='Intro', subject='Hello there', body_html='b')
+        self.tpl2 = EmailTemplate.objects.create(name='Follow-up nudge', subject='Quick follow-up', body_html='b2')
+        self.c = Campaign.objects.create(name='Wave 1', account=self.acc, template=self.tpl, status='sent',
+                                         place_ids=[self.p1.id, self.p2.id, self.p3.id])
+        now = timezone.now()
+        mklog = lambda p, **kw: EmailLog.objects.create(campaign=self.c, place=p, account=self.acc, to_email=p.email,
+                                                         to_name=p.name, subject='Hello there', body_html='b',
+                                                         status='sent', sent_at=now - timezone.timedelta(days=3), **kw)
+        self.l1 = mklog(self.p1, message_id='<abc@example.com>')
+        self.l2 = mklog(self.p2, opened_count=1, opened_at=now)
+        self.l3 = mklog(self.p3)
+        seq = EmailSequence.objects.create(name='Seq')
+        self.enr = SequenceEnrollment.objects.create(sequence=seq, place=self.p1)
+
+    def test_reply_matched_by_message_id_stops_sequence(self):
+        from .email_replies import apply_reply
+        log = apply_reply(self.acc, 'one@co.test', ['<abc@example.com>'], timezone.now(), 'Yes, call me tomorrow')
+        self.assertEqual(log.id, self.l1.id)
+        self.l1.refresh_from_db(); self.p1.refresh_from_db(); self.enr.refresh_from_db()
+        self.assertIsNotNone(self.l1.replied_at)
+        self.assertEqual(self.p1.lead_status, 'replied')
+        self.assertEqual(self.enr.status, 'stopped')
+        self.assertIsNone(apply_reply(self.acc, 'one@co.test', ['<abc@example.com>'], timezone.now(), 'again'))
+
+    def test_auto_reply_detection_and_snippet(self):
+        import email as em
+        from .email_replies import _is_auto, _snippet
+        self.assertTrue(_is_auto(em.message_from_string('Subject: Automatic reply: Hello\n\nx')))
+        self.assertTrue(_is_auto(em.message_from_string('Auto-Submitted: auto-replied\nSubject: Re: Hello\n\nx')))
+        self.assertFalse(_is_auto(em.message_from_string('Subject: Re: Hello there\n\nx')))
+        raw = b'Subject: Re\nContent-Type: text/plain\n\nSounds good, send pricing.\n\nOn Mon, 15 Dec 2026 someone wrote:\n> old text\n'
+        self.assertEqual(_snippet(raw), 'Sounds good, send pricing.')
+
+    def test_followup_segments_skip_repliers_and_thread(self):
+        from unittest import mock as m
+        from .models import Campaign
+        from .email_replies import apply_reply
+        apply_reply(self.acc, 'three@co.test', [], timezone.now(), 'Interested')
+        r = self.client.get(f'/email/campaigns/{self.c.id}/')
+        segs = {s['key']: s['n'] for s in r.context['segments']}
+        self.assertEqual(segs, {'unopened': 1, 'opened': 1, 'clicked': 0, 'noreply': 2})
+        with m.patch('scraper.email_service.start_campaign'):
+            r = self.client.post(f'/email/campaigns/{self.c.id}/follow-up/', {
+                'segment': 'noreply', 'template_id': self.tpl2.id, 'account_id': self.acc.id, 'thread': '1', 'when': 'now'})
+        fu = Campaign.objects.get(parent=self.c)
+        self.assertRedirects(r, f'/email/campaigns/{fu.id}/', fetch_redirect_response=False)
+        self.assertTrue(fu.thread_reply)
+        self.assertEqual(sorted(fu.place_ids), sorted([self.p1.id, self.p2.id]))
+        # Threaded send: "Re: <first subject>" with In-Reply-To pointing at the first email.
+        from . import email_service as es
+        with m.patch.object(es, '_send_via_smtp', return_value=(True, '', False)) as smtp:
+            es.deliver(self.acc, self.p1, 'Quick follow-up', 'b2', template=self.tpl2, campaign=fu)
+        args, kw = smtp.call_args
+        self.assertEqual(args[3], 'Re: Hello there')
+        self.assertEqual(kw['in_reply_to'], '<abc@example.com>')
+        self.assertTrue(kw['message_id'].startswith('<'))
+
+    def test_junk_rules(self):
+        from .junk_emails import junk_reason, mark_junk
+        for bad in ('info@me.vercel.app', 'logo@2x.png', '605a7baede844d278b89dc95ae0a9123@sentry-next.wixpress.com',
+                    'yourname@domain.com', 'noreply@shop.in', 'u003ehello@gmail.com', 'info@someone.github.io'):
+            self.assertTrue(junk_reason(bad), bad)
+        for good in ('info@techsoft.in', 'rahul.sharma@gmail.com', 'mail@hindsoft.com', 'sales@company-name.co.in'):
+            self.assertEqual(junk_reason(good), '', good)
+        self.p3.email = 'hi@portfolio.netlify.app'; self.p3.save()
+        self.assertEqual(mark_junk(Place.objects.all()), 1)
+        self.p3.refresh_from_db()
+        self.assertEqual(self.p3.email_status, 'invalid')
+
+    def test_compare_page(self):
+        from .models import Campaign
+        c2 = Campaign.objects.create(name='Wave 2', account=self.acc, template=self.tpl2, status='sent', place_ids=[])
+        r = self.client.get(f'/email/campaigns/compare/?ids={self.c.id},{c2.id}')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual([c.name for c in r.context['chosen']], ['Wave 1', 'Wave 2'])
+        self.assertTrue(any(row['name'] == 'Pune' for row in r.context['cities']))
+        self.assertEqual({t['name'] for t in r.context['types']}, {'Company domain', 'Gmail / Yahoo / Outlook'})
+        self.assertEqual(self.client.get('/email/campaigns/compare/').status_code, 200)

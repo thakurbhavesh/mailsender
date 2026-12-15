@@ -84,6 +84,7 @@ class Place(models.Model):
     LEAD_STATUS_CHOICES = [
         ('new', 'New'),
         ('contacted', 'Contacted'),
+        ('replied', 'Replied'),
         ('interested', 'Interested'),
         ('converted', 'Converted'),
         ('rejected', 'Rejected'),
@@ -404,6 +405,9 @@ class Campaign(models.Model):
     # Each sending run writes its own token; a run stops as soon as the token changes, so pause/resume
     # can never leave two runs sending the same campaign.
     run_token = models.CharField(max_length=16, blank=True, default='')
+    # A follow-up points at the campaign it follows; thread_reply sends it as "Re:" in the same conversation.
+    parent = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True, related_name='followups')
+    thread_reply = models.BooleanField(default=False)
 
     class Meta:
         ordering = ['-created_at']
@@ -449,6 +453,10 @@ class EmailLog(models.Model):
     user_agent = models.CharField(max_length=300, blank=True, default='')
     # Opens/clicks ignored as automatic: security scanners in the first seconds, or views of a bounce notice.
     bot_hits = models.IntegerField(default=0)
+    # Our Message-ID, so a reply (In-Reply-To / References) can be matched to this exact email.
+    message_id = models.CharField(max_length=255, blank=True, default='', db_index=True)
+    replied_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    reply_snippet = models.CharField(max_length=400, blank=True, default='')
 
     # Delivery failures the SMTP server reported outright, as opposed to a
     # send that left but was rejected later.

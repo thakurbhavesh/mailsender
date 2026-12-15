@@ -13,7 +13,8 @@
         {% if tab %}<input type="hidden" name="status" value="{{ tab }}">{% endif %}
     </form>
     {% if any_active %}<span class="cp-live" title="Progress updates every 8 seconds"><i></i>Live</span>{% endif %}
-    <a href="{% url 'compose_bulk' %}" class="ui-btn primary cp-new">
+    <a href="{% url 'campaign_compare' %}" class="ui-btn cp-new">📊 Compare &amp; leaderboards</a>
+    <a href="{% url 'compose_bulk' %}" class="ui-btn primary" style="height:42px;">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>New campaign</a>
 </div>
 
@@ -50,13 +51,15 @@
     {% if page.object_list %}
     <div class="ui-table-wrap">
     <table class="ui-table cp-table">
-        <thead><tr><th>Campaign</th><th style="width:150px;">Status</th><th style="width:220px;">Progress</th><th style="width:110px;">Opened</th><th style="width:110px;">Clicked</th><th style="width:140px;">When</th><th style="width:150px;"><span class="ui-sr">Actions</span></th></tr></thead>
+        <thead><tr><th style="width:36px;"><span class="ui-sr">Compare</span></th><th>Campaign</th><th style="width:150px;">Status</th><th style="width:220px;">Progress</th><th style="width:110px;">Opened</th><th style="width:110px;">Clicked</th><th style="width:100px;">Replied</th><th style="width:140px;">When</th><th style="width:150px;"><span class="ui-sr">Actions</span></th></tr></thead>
         <tbody>
         {% for c in page.object_list %}
         <tr data-camp="{{ c.id }}" {% if c.is_active %}data-live{% endif %}>
+            <td><input type="checkbox" class="cmp" value="{{ c.id }}" aria-label="Compare {{ c.name }}" title="Tick 2–4 campaigns to compare"></td>
             <td>
                 <a href="{% url 'campaign_detail' c.id %}" class="cp-name" title="{{ c.name }}">{{ c.name }}</a>
                 <div class="cp-sub">{{ c.audience|default:"Hand-picked leads"|truncatechars:60 }}</div>
+                {% if c.parent_id %}<div class="cp-meta"><span>↩ Follow-up</span></div>{% endif %}
                 <div class="cp-meta"><span title="Template">📄 {{ c.template.name|default:"Template removed"|truncatechars:34 }}</span>{% if c.account %}<span title="Sent from">✉ {{ c.account.email|truncatechars:30 }}</span>{% endif %}</div>
             </td>
             <td class="js-st">{% include 'scraper/campaigns/_status.html' %}</td>
@@ -66,6 +69,7 @@
             </td>
             <td class="js-open"><div class="cp-rate">{{ c.open_rate }}%</div><div class="cp-pn">{{ c.opened }} of {{ c.sent }}</div></td>
             <td class="js-click"><div class="cp-rate">{{ c.click_rate }}%</div><div class="cp-pn">{{ c.clicked }} of {{ c.sent }}</div></td>
+            <td class="js-reply"><div class="cp-rate" {% if c.replied %}style="color:#b45309;"{% endif %}>{{ c.replied }}</div><div class="cp-pn">{{ c.reply_rate }}%</div></td>
             <td class="cp-when">{% if c.status == 'scheduled' %}<b>{{ c.scheduled_for|date:'d M, h:i A' }}</b><div class="cp-pn">scheduled</div>{% else %}<b>{{ c.started_at|default:c.created_at|date:'d M, h:i A' }}</b><div class="cp-pn">{% if c.finished_at %}finished {{ c.finished_at|date:'d M' }}{% else %}by {{ c.created_by.username|default:"—" }}{% endif %}</div>{% endif %}</td>
             <td class="cp-acts">
                 <a class="ui-btn sm" href="{% url 'campaign_detail' c.id %}">Report</a>
@@ -92,5 +96,26 @@
     </div>
     {% endif %}
 </section>
+<div class="cp-cmpbar" id="cmpBar" hidden>
+    <span><b id="cmpN">0</b> selected</span>
+    <a class="ui-btn primary" id="cmpGo" href="#">Compare side by side</a>
+    <button type="button" class="ui-btn" id="cmpClear">Clear</button>
+</div>
+<script>
+(() => {
+    const boxes = [...document.querySelectorAll('.cmp')], bar = document.getElementById('cmpBar');
+    const sync = () => {
+        const on = boxes.filter(b => b.checked);
+        boxes.forEach(b => b.disabled = !b.checked && on.length >= 4);
+        bar.hidden = on.length < 1;
+        document.getElementById('cmpN').textContent = on.length + (on.length < 2 ? ' (pick at least 2)' : '');
+        const go = document.getElementById('cmpGo');
+        go.href = "{% url 'campaign_compare' %}?ids=" + on.map(b => b.value).join(',');
+        go.classList.toggle('off', on.length < 2);
+    };
+    boxes.forEach(b => b.addEventListener('change', sync));
+    document.getElementById('cmpClear').onclick = () => { boxes.forEach(b => b.checked = false); sync(); };
+})();
+</script>
 {% include 'scraper/campaigns/_live.html' %}
 {% endblock %}

@@ -19,6 +19,7 @@
                     `<div class="cp-pn"><b>${c.done}</b> / ${c.total}${c.failed ? ` · <span class="bad">${c.failed} failed</span>` : ''}${c.pending && c.status !== 'cancelled' ? ` · ${c.pending} left` : ''}</div>`);
                 set('.js-open', `<div class="cp-rate">${c.open_rate}%</div><div class="cp-pn">${c.opened} of ${c.sent}</div>`);
                 set('.js-click', `<div class="cp-rate">${c.click_rate}%</div><div class="cp-pn">${c.clicked} of ${c.sent}</div>`);
+                set('.js-reply', `<div class="cp-rate">${c.replied}</div><div class="cp-pn">${c.reply_rate}%</div>`);
                 el.querySelectorAll('[data-k]').forEach(n => { if (c[n.dataset.k] !== undefined) n.textContent = c[n.dataset.k] + (n.dataset.suffix || ''); });
                 if (el.dataset.status && el.dataset.status !== c.status) finished = true;
             });

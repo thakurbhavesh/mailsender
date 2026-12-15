@@ -1,0 +1,169 @@
+{% extends 'scraper/base.html' %}
+{% block title %}Compare campaigns — LeadHunt{% endblock %}
+{% block heading %}<span class="ui-h-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>Compare campaigns{% endblock %}
+{% block subheading %}<a href="{% url 'campaign_list' %}" style="color:inherit;">Campaigns</a> › Which template, audience and city work best{% endblock %}
+{% block content %}
+{% include 'scraper/_ui.html' %}
+{% include 'scraper/campaigns/_styles.html' %}
+<style>
+    .cc-pick { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .cc-chip { display:inline-flex; align-items:center; gap:8px; padding:6px 8px 6px 12px; border-radius:999px; font-size:13px; font-weight:700; color:#fff; }
+    .cc-chip a { color:#fff; text-decoration:none; opacity:.8; font-size:15px; line-height:1; padding:0 4px; }
+    .cc-chip a:hover { opacity:1; }
+    .cc-add { display:flex; gap:6px; }
+    .cc-add .ui-select { height:36px; font-size:13px; min-width:240px; }
+    .c0 { --cc:#6366f1; } .c1 { --cc:#f47230; } .c2 { --cc:#00b894; } .c3 { --cc:#a855f7; }
+    .cc-chip.c0, .cc-chip.c1, .cc-chip.c2, .cc-chip.c3 { background:var(--cc); }
+    .cc-grid { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:16px; margin:16px 0; }
+    @media (max-width:1100px) { .cc-grid { grid-template-columns:1fr; } }
+    .cc-table th, .cc-table td { padding:11px 14px; }
+    .cc-table th.camp { border-top:4px solid var(--cc); min-width:110px; }
+    .cc-table th.camp a { color:var(--text); text-decoration:none; font-size:13.5px; text-transform:none; letter-spacing:0; }
+    .cc-table th.camp small { display:block; font-weight:500; color:var(--text-muted); text-transform:none; letter-spacing:0; font-size:11.5px; margin-top:3px; }
+    .cc-table td.lab { font-weight:700; color:var(--text-muted); font-size:12.5px; white-space:nowrap; }
+    .cc-v { font-size:18px; font-weight:800; font-variant-numeric:tabular-nums; }
+    .cc-n { font-size:11.5px; color:var(--text-muted); }
+    td.win { background:rgba(16,185,129,.08); } td.win .cc-v::after { content:' 🏆'; font-size:14px; }
+    .cc-small { display:inline-block; font-size:10.5px; font-weight:700; color:#b45309; background:#fef3c7; padding:1px 7px; border-radius:999px; margin-top:4px; }
+    .cc-ins { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+    .cc-ins li { padding:10px 12px; border-radius:10px; background:var(--code-bg); font-size:13px; line-height:1.45; }
+    .cc-ins li::before { content:'💡 '; }
+    .cc-chart { width:100%; height:220px; display:block; }
+    .cc-chart text { font-size:11px; fill:var(--text-muted); }
+    .cc-legend { display:flex; gap:14px; font-size:12px; color:var(--text-muted); flex-wrap:wrap; margin-top:6px; }
+    .cc-legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px; background:var(--cc); }
+    .cc-cell b { font-variant-numeric:tabular-nums; } .cc-cell small { display:block; color:var(--text-muted); font-size:11px; }
+    .cc-boards { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }
+    @media (max-width:1100px) { .cc-boards { grid-template-columns:1fr; } }
+    .lb { list-style:none; margin:0; padding:0; display:grid; gap:10px; }
+    .lb li { display:grid; grid-template-columns:24px minmax(0,1fr) auto; gap:10px; align-items:center; }
+    .lb .rk { font-weight:800; color:var(--text-muted); text-align:center; }
+    .lb .nm { font-size:13.5px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .lb .bar { height:6px; border-radius:999px; background:var(--code-bg); margin-top:5px; overflow:hidden; }
+    .lb .bar i { display:block; height:100%; background:#00b894; border-radius:999px; }
+    .lb .st2 { font-size:12px; color:var(--text-muted); text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+    .lb .st2 b { color:var(--text); font-size:13.5px; }
+    .lb li:first-child .rk { color:#f59e0b; }
+    .cc-empty { text-align:center; padding:30px 10px; color:var(--text-muted); font-size:13.5px; }
+</style>
+
+<section class="ui-card">
+    <div class="cc-pick">
+        {% for c in chosen %}<span class="cc-chip c{{ forloop.counter0 }}">{{ c.name|truncatechars:34 }}
+            <a href="?ids={% for o in chosen %}{% if o.id != c.id %}{{ o.id }},{% endif %}{% endfor %}" aria-label="Remove {{ c.name }}" title="Remove">×</a></span>{% endfor %}
+        {% if chosen|length < 4 %}
+        <form method="get" class="cc-add">
+            <input type="hidden" name="ids" value="{{ ids_csv }}">
+            <select class="ui-select" name="ids" aria-label="Add a campaign" onchange="this.form.submit()">
+                <option value="">+ Add a campaign to compare…</option>
+                {% for o in all_campaigns %}<option value="{{ o.id }}">{{ o.name|truncatechars:60 }} · {{ o.created_at|date:'d M' }}</option>{% endfor %}
+            </select>
+        </form>
+        {% endif %}
+    </div>
+    {% if chosen|length < 2 %}<p class="ui-hint" style="margin:12px 0 0;">Pick at least two campaigns to compare them side by side. The template and city leaderboards below use every campaign you have sent.</p>{% endif %}
+</section>
+
+{% if chosen|length >= 2 %}
+<div class="cc-grid">
+    <section class="ui-card" style="overflow-x:auto;">
+        <table class="ui-table cc-table">
+            <thead><tr><th></th>{% for c in chosen %}<th class="camp c{{ forloop.counter0 }}"><a href="{% url 'campaign_detail' c.id %}">{{ c.name|truncatechars:40 }}</a>
+                <small>{{ c.started_at|default:c.created_at|date:'d M Y' }}</small>{% if c.small %}<span class="cc-small">Small sample</span>{% endif %}</th>{% endfor %}</tr></thead>
+            <tbody>
+                <tr><td class="lab">Template</td>{% for c in chosen %}<td>{{ c.template.name|default:"—"|truncatechars:34 }}</td>{% endfor %}</tr>
+                <tr><td class="lab">Audience</td>{% for c in chosen %}<td class="cc-n" style="font-size:12.5px;">{{ c.audience|default:"Hand-picked"|truncatechars:50 }}</td>{% endfor %}</tr>
+                <tr><td class="lab">Sent from</td>{% for c in chosen %}<td class="cc-n" style="font-size:12.5px;">{{ c.account.email|default:"—" }}</td>{% endfor %}</tr>
+                {% for r in rows %}<tr><td class="lab">{{ r.label }}</td>{% for x in r.cells %}<td class="{% if x.win %}win{% endif %}"><div class="cc-v">{{ x.v }}{{ r.unit }}</div>{% if x.n is not None %}<div class="cc-n">{{ x.n }} {% if r.label == 'Failed' %}emails{% else %}people{% endif %}</div>{% endif %}</td>{% endfor %}</tr>{% endfor %}
+            </tbody>
+        </table>
+        <p class="ui-hint" style="margin:10px 0 0;">🏆 marks the clear winner for each row. Campaigns with fewer than {{ min_sample }} delivered emails are not ranked.</p>
+    </section>
+    <div style="display:grid;gap:16px;align-content:start;">
+        <section class="ui-card">
+            <h3 class="cd-h" style="font-size:14.5px;font-weight:800;margin:0 0 10px;">What the numbers say</h3>
+            {% if insights %}<ul class="cc-ins">{% for i in insights %}<li>{{ i }}</li>{% endfor %}</ul>
+            {% else %}<p class="cc-empty" style="padding:8px 0;">Send a few more emails in each campaign to see a clear difference.</p>{% endif %}
+        </section>
+        <section class="ui-card">
+            <h3 style="font-size:14.5px;font-weight:800;margin:0 0 6px;">Open, click and reply rates</h3>
+            <svg class="cc-chart" id="ccChart" role="img" aria-label="Open, click and reply rate per campaign"></svg>
+            <div class="cc-legend">{% for c in chosen %}<span class="c{{ forloop.counter0 }}"><i></i>{{ c.name|truncatechars:26 }}</span>{% endfor %}</div>
+            {{ chart|json_script:"ccData" }}
+        </section>
+    </div>
+</div>
+
+<div class="cc-grid" style="margin-top:0;">
+    <section class="ui-card" style="overflow-x:auto;">
+        <h3 style="font-size:14.5px;font-weight:800;margin:0 0 10px;">📍 Open rate by city</h3>
+        {% if cities %}
+        <table class="ui-table cc-table">
+            <thead><tr><th>City</th>{% for c in chosen %}<th class="camp c{{ forloop.counter0 }}">{{ c.name|truncatechars:22 }}</th>{% endfor %}</tr></thead>
+            <tbody>{% for row in cities %}<tr><td class="lab" style="color:var(--text);">{{ row.name }}</td>
+                {% for x in row.cells %}<td class="cc-cell {% if x.win %}win{% endif %}">{% if x %}<b>{{ x.open }}%</b><small>{{ x.o }} of {{ x.n }}{% if x.r %} · {{ x.r }} replied{% endif %}</small>{% else %}<span class="ui-muted">—</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+        </table>
+        <p class="ui-hint" style="margin:10px 0 0;">🏆 only when at least two campaigns sent 5+ emails to that city — otherwise there is nothing fair to compare.</p>
+        {% else %}<p class="cc-empty">No delivered emails yet.</p>{% endif %}
+    </section>
+    <section class="ui-card" style="overflow-x:auto;">
+        <h3 style="font-size:14.5px;font-weight:800;margin:0 0 10px;">✉ Company email vs Gmail</h3>
+        {% if types %}
+        <table class="ui-table cc-table">
+            <thead><tr><th>Email type</th>{% for c in chosen %}<th class="camp c{{ forloop.counter0 }}">{{ c.name|truncatechars:22 }}</th>{% endfor %}</tr></thead>
+            <tbody>{% for row in types %}<tr><td class="lab" style="color:var(--text);">{{ row.name }}</td>
+                {% for x in row.cells %}<td class="cc-cell">{% if x %}<b>{{ x.open }}%</b><small>{{ x.o }} of {{ x.n }} opened</small>{% else %}<span class="ui-muted">—</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+        </table>
+        <p class="ui-hint" style="margin:10px 0 0;">Owners often read their Gmail; info@ company inboxes are shared and filtered more.</p>
+        {% else %}<p class="cc-empty">No delivered emails yet.</p>{% endif %}
+    </section>
+</div>
+{% endif %}
+
+<div class="cc-boards">
+    <section class="ui-card">
+        <h3 style="font-size:14.5px;font-weight:800;margin:0 0 4px;">📄 Template leaderboard</h3>
+        <p class="ui-hint" style="margin:0 0 12px;">All campaigns · ranked by opens, clicks and (most of all) replies · min. 10 delivered</p>
+        {% if tpl_board %}<ol class="lb">{% for t in tpl_board %}<li><span class="rk">{{ forloop.counter }}</span>
+            <div style="min-width:0;"><div class="nm" title="{{ t.name }}">{{ t.name }}</div><div class="bar"><i style="width:{{ t.bar }}%"></i></div></div>
+            <div class="st2"><b>{{ t.open }}%</b> open · {{ t.click }}% click · {{ t.reply }}% reply<br>{{ t.n }} sent · {{ t.camps }} campaign{{ t.camps|pluralize }}</div></li>{% endfor %}</ol>
+        {% else %}<p class="cc-empty">Send at least 10 emails with a template to rank it.</p>{% endif %}
+    </section>
+    <section class="ui-card">
+        <h3 style="font-size:14.5px;font-weight:800;margin:0 0 4px;">📍 City leaderboard</h3>
+        <p class="ui-hint" style="margin:0 0 12px;">All campaigns · which cities respond best · min. 10 delivered</p>
+        {% if city_board %}<ol class="lb">{% for t in city_board %}<li><span class="rk">{{ forloop.counter }}</span>
+            <div style="min-width:0;"><div class="nm">{{ t.name }}</div><div class="bar"><i style="width:{{ t.bar }}%"></i></div></div>
+            <div class="st2"><b>{{ t.open }}%</b> open · {{ t.click }}% click · {{ t.reply }}% reply<br>{{ t.n }} sent</div></li>{% endfor %}</ol>
+        {% else %}<p class="cc-empty">Send at least 10 emails to a city to rank it.</p>{% endif %}
+    </section>
+</div>
+
+<script>
+(() => {
+    const el = document.getElementById('ccData'), svg = document.getElementById('ccChart');
+    if (!el || !svg) return;
+    const data = JSON.parse(el.textContent);
+    const colors = ['#6366f1', '#f47230', '#00b894', '#a855f7'];
+    const groups = [['open', 'Open rate'], ['click', 'Click rate'], ['reply', 'Reply rate']];
+    const W = svg.clientWidth || 480, H = 220, pad = { l: 34, r: 8, t: 14, b: 26 };
+    const max = Math.max(5, ...data.flatMap(d => groups.map(([k]) => d[k])));
+    const top = Math.ceil(max / 5) * 5;
+    const y = v => H - pad.b - (H - pad.t - pad.b) * v / top;
+    const ns = 'http://www.w3.org/2000/svg';
+    const add = (tag, a, text) => { const n = document.createElementNS(ns, tag); for (const k in a) n.setAttribute(k, a[k]); if (text != null) n.textContent = text; svg.appendChild(n); return n; };
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    [0, top / 2, top].forEach(v => { add('line', { x1: pad.l, x2: W - pad.r, y1: y(v), y2: y(v), stroke: 'currentColor', 'stroke-opacity': .1 }); add('text', { x: pad.l - 6, y: y(v) + 4, 'text-anchor': 'end' }, v + '%'); });
+    const gw = (W - pad.l - pad.r) / groups.length, inner = gw * .7, bw = inner / data.length;
+    groups.forEach(([k, label], gi) => {
+        const x0 = pad.l + gi * gw + (gw - inner) / 2;
+        data.forEach((d, i) => {
+            const v = d[k], r = add('rect', { x: x0 + i * bw + 1, y: y(v), width: Math.max(2, bw - 3), height: Math.max(0, H - pad.b - y(v)), rx: 3, fill: colors[i] });
+            const t = document.createElementNS(ns, 'title'); t.textContent = `${d.name}: ${label} ${v}%`; r.appendChild(t);
+            if (bw > 26) add('text', { x: x0 + i * bw + bw / 2, y: y(v) - 4, 'text-anchor': 'middle', style: 'font-weight:700;fill:var(--text)' }, v + '%');
+        });
+        add('text', { x: x0 + inner / 2, y: H - 8, 'text-anchor': 'middle' }, label);
+    });
+})();
+</script>
+{% endblock %}

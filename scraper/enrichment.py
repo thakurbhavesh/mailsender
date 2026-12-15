@@ -39,6 +39,9 @@ def _clean_email(e):
         return ''
     if len(e) < 6 or len(e) > 100:
         return ''
+    from .junk_emails import junk_reason
+    if junk_reason(e):
+        return ''
     return e
 
 

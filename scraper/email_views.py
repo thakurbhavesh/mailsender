@@ -287,7 +287,8 @@ def send_single(request):
     return redirect('email_history')
 
 
-def queue_campaign(account, place_ids, template_id, throttle=2, name='', scheduled_for=None, user=None, audience=''):
+def queue_campaign(account, place_ids, template_id, throttle=2, name='', scheduled_for=None, user=None, audience='',
+                   parent=None, thread_reply=False):
     """Create a campaign (one email per address) and start it now, or leave it for the timer if scheduled.
 
     Shared by the Send button and the chat assistant. Nothing is dropped at the
@@ -317,7 +318,8 @@ def queue_campaign(account, place_ids, template_id, throttle=2, name='', schedul
     c = Campaign.objects.create(
         name=(name or f'{tpl.name if tpl else "Campaign"} · {tz.localtime():%d %b %H:%M}')[:160],
         audience=audience[:300], template=tpl, account=account, place_ids=ids, throttle=max(1, min(60, throttle)),
-        status='scheduled', scheduled_for=scheduled_for if later_start else None, created_by=user)
+        status='scheduled', scheduled_for=scheduled_for if later_start else None, created_by=user,
+        parent=parent, thread_reply=bool(parent and thread_reply))
     if not later_start:
         start_campaign(c)
     return {'campaign': c, 'ids': ids, 'queued': len(ids), 'dupes': dupes, 'today': today, 'later': len(ids) - today}

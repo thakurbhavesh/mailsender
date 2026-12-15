@@ -73,6 +73,8 @@ EMAIL_MARKETER_ALLOWED = [re.compile(p) for p in (
     r'^/email/campaigns/progress/$',
     r'^/email/campaigns/\d+/$',
     r'^/email/campaigns/\d+/export/$',
+    r'^/email/campaigns/\d+/follow-up/$',
+    r'^/email/campaigns/compare/$',
     r'^/email/campaigns/\d+/(cancel|pause|resume|rename)/$',
     r'^/email/campaigns/live/$',
     r'^/email/history/$',

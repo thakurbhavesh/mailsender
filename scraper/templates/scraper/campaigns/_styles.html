@@ -53,6 +53,10 @@
     .cp-actbtns form { margin:0; }
     .cp-cancel { color:#e11d48 !important; }
     .cp-resume { color:#059669 !important; }
+    .cp-cmpbar { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); z-index:40; display:flex; gap:12px; align-items:center;
+                 padding:10px 12px 10px 18px; border-radius:14px; background:var(--card); border:1px solid var(--border); box-shadow:0 18px 50px rgba(15,23,42,.25); font-size:13.5px; }
+    .cp-cmpbar[hidden] { display:none; }
+    .cp-cmpbar .off { pointer-events:none; opacity:.5; }
     .cp-empty { text-align:center; padding:44px 20px; color:var(--text-muted); }
     .cp-empty svg { width:44px; height:44px; color:var(--primary); opacity:.7; }
     .cp-empty b { display:block; color:var(--text); font-size:16px; margin:8px 0 4px; }

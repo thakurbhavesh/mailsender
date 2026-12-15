@@ -1,4 +1,5 @@
 """Gmail SMTP email sending service."""
+import re
 import smtplib
 import threading
 import time
@@ -10,7 +11,7 @@ from django.utils import timezone
 from .models import EmailAccount, EmailTemplate, EmailLog, Place, Suppression
 
 
-def _send_via_smtp(account, to_email, to_name, subject, body_html, unsub_url=''):
+def _send_via_smtp(account, to_email, to_name, subject, body_html, unsub_url='', message_id='', in_reply_to=''):
     """Low-level SMTP send.
 
     Returns (success, error_message, hard_bounce). hard_bounce is True when
@@ -23,6 +24,11 @@ def _send_via_smtp(account, to_email, to_name, subject, body_html, unsub_url='')
         from_display = account.sender_name or account.email.split('@')[0].title()
         msg['From'] = formataddr((from_display, account.email))
         msg['To'] = formataddr((to_name, to_email)) if to_name else to_email
+        if message_id:
+            msg['Message-ID'] = message_id
+        if in_reply_to:                       # a follow-up shown in the same conversation
+            msg['In-Reply-To'] = in_reply_to
+            msg['References'] = in_reply_to
 
         # Gmail and Yahoo require these on bulk mail (RFC 8058). Without them
         # cold sends land in spam regardless of content.
@@ -107,11 +113,23 @@ def deliver(account, place, subject, body, template=None, enrollment=None, campa
             error_message='Suppressed: unsubscribed or bounced', campaign=campaign,
         )
 
+    # A threaded follow-up goes out as "Re: <first subject>" replying to the first email.
+    in_reply_to = ''
+    if campaign is not None and campaign.parent_id and campaign.thread_reply:
+        first = (EmailLog.objects.filter(campaign_id=campaign.parent_id, place=place, status='sent')
+                 .only('subject', 'message_id').first())
+        if first:
+            base = re.sub(r'^(\s*re:\s*)+', '', first.subject, flags=re.I)
+            subject = f'Re: {base}'
+            in_reply_to = first.message_id
+
+    from email.utils import make_msgid
+    msg_id = make_msgid(domain=account.email.split('@')[-1])
     log = EmailLog.objects.create(
         place=place, template=template, account=account,
         to_email=place.email, to_name=place.name,
         subject=subject, body_html=body, status='queued',
-        sequence_enrollment=enrollment, campaign=campaign,
+        sequence_enrollment=enrollment, campaign=campaign, message_id=msg_id,
     )
 
     from .email_tracking import inject_tracking
@@ -123,7 +141,8 @@ def deliver(account, place, subject, body, template=None, enrollment=None, campa
     tracked_body = append_unsub_footer(tracked_body, unsub)
 
     ok, err, hard_bounce = _send_via_smtp(
-        account, place.email, place.name, subject, tracked_body, unsub_url=unsub)
+        account, place.email, place.name, subject, tracked_body, unsub_url=unsub,
+        message_id=msg_id, in_reply_to=in_reply_to)
 
     if ok:
         log.status = 'sent'
@@ -225,6 +244,8 @@ def run_campaign(campaign_id):
             mine.update(status='paused', last_activity=timezone.now())
             return
         place = Place.objects.filter(id=pid).first()
+        if place and c.parent_id and EmailLog.objects.filter(to_email__iexact=place.email, replied_at__isnull=False).exists():
+            continue                  # they answered since the follow-up was planned: don't chase them
         if place and place.email and not EmailLog.objects.filter(campaign=c, place_id=pid).exists():
             try:
                 send_one(account, place, template, campaign=c)

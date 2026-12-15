@@ -13,7 +13,8 @@ from .models import Campaign, EmailLog, EmailTemplate, lead_short_name
 
 RANGES = [('7', 'Last 7 days'), ('30', 'Last 30 days'), ('90', 'Last 90 days'), ('all', 'All time'), ('custom', 'Custom range')]
 SORTS = [('latest', 'Latest first'), ('oldest', 'Oldest first'), ('opens', 'Most opened'), ('clicks', 'Most clicked')]
-STATUS_TABS = [('', 'All'), ('sent', 'Delivered'), ('opened', 'Opened'), ('clicked', 'Clicked'), ('failed', 'Failed')]
+STATUS_TABS = [('', 'All'), ('sent', 'Delivered'), ('opened', 'Opened'), ('clicked', 'Clicked'), ('replied', 'Replied'),
+               ('failed', 'Failed')]
 
 
 def _period(g):
@@ -61,6 +62,8 @@ def _filtered(request):
     st = f['status']
     if st == 'opened':
         logs = logs.filter(status='sent', opened_count__gt=0)
+    elif st == 'replied':
+        logs = logs.filter(replied_at__isnull=False)
     elif st == 'clicked':
         logs = logs.filter(status='sent', clicked_count__gt=0)
     elif st in ('sent', 'failed', 'queued'):
@@ -128,6 +131,7 @@ def email_history(request):
         '': base.count(), 'sent': base.filter(status='sent').count(),
         'opened': base.filter(status='sent', opened_count__gt=0).count(),
         'clicked': base.filter(status='sent', clicked_count__gt=0).count(),
+        'replied': base.filter(replied_at__isnull=False).count(),
         'failed': base.filter(status='failed').count(),
     }
     try:
@@ -143,7 +147,7 @@ def email_history(request):
         l.as_lead = lead_short_name(l.to_name) if l.is_test and l.to_name else ''
         l.state = ('bounced' if l.bounced else 'failed' if l.status == 'failed' else 'sending' if l.status == 'queued' else
                    'delayed' if (l.bounce_reason or '').startswith('Delayed') and not (l.opened_count or l.clicked_count) else
-                   'clicked' if l.clicked_count else 'opened' if l.opened_count else 'delivered')
+                   'replied' if l.replied_at else 'clicked' if l.clicked_count else 'opened' if l.opened_count else 'delivered')
 
     params = request.GET.copy()
     params.pop('page', None)
@@ -196,6 +200,13 @@ def check_bounces(request):
     hard = sum(r['hard'] for r in results)
     soft = sum(r['soft'] for r in results)
     errors = [f"{r['account']}: {r['error']}" for r in results if r['error']]
+    from .email_replies import sync_all as sync_replies
+    rep = sync_replies(days=30)
+    replies = sum(r['replies'] for r in rep)
+    errors += [f"{r['account']} (replies): {r['error']}" for r in rep if r['error']]
+    if replies:
+        messages.success(request, f'💬 {replies} new repl{"ies" if replies != 1 else "y"} found — the leads are marked Replied '
+                                  'and taken out of follow-ups.')
     if hard or soft:
         messages.success(request, f'Checked the inboxes: {hard} email{"s" if hard != 1 else ""} bounced (now marked Failed and blocked), '
                                   f'{soft} delayed (Gmail is still retrying).')

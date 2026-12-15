@@ -51,6 +51,7 @@
     .st { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px; white-space:nowrap; }
     .st::before { content:''; width:6px; height:6px; border-radius:50%; background:currentColor; }
     .st.delivered { background:#dcfce7; color:#15803d; } .st.opened { background:#ede9fe; color:#6d28d9; }
+    .st.replied { background:#fde68a; color:#92400e; } :root[data-theme="dark"] .st.replied { background:#422006; color:#fcd34d; }
     .st.clicked { background:#dbeafe; color:#1d4ed8; } .st.failed, .st.bounced { background:#ffe4e6; color:#be123c; } .st.sending, .st.delayed { background:#fef3c7; color:#b45309; }
     :root[data-theme="dark"] .st.delivered { background:#064e3b; color:#6ee7b7; } :root[data-theme="dark"] .st.opened { background:#2e1065; color:#c4b5fd; }
     :root[data-theme="dark"] .st.clicked { background:#1e3a5f; color:#93c5fd; } :root[data-theme="dark"] .st.failed { background:#4c1515; color:#fca5a5; }
@@ -90,7 +91,7 @@
     </div>
     <input type="hidden" name="range" value="{{ range_key }}" id="keepRange">
     <button type="submit" form="bounceForm" class="ui-btn" style="height:44px;" title="Read the sending Gmail inboxes for 'Address not found' notices">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Check bounces now</button>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Check bounces &amp; replies</button>
     <a class="ui-btn primary" href="{% url 'email_history_export' %}?{{ qs }}" style="height:44px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Export Report</a>
 </div>
 
@@ -266,7 +267,7 @@
             tr.querySelector('.c-click').innerHTML = r.clicked ? `<span class="eh-n" style="color:#2563eb;">🔗 ${r.clicked}×</span>` : '<span class="eh-n zero">—</span>';
             const st = tr.querySelector('.c-state .st');
             if (st && r.status === 'sent' && !st.classList.contains('bounced') && !st.classList.contains('delayed')) {
-                const s = r.clicked ? 'clicked' : r.opened ? 'opened' : 'delivered';
+                const s = r.replied ? 'replied' : r.clicked ? 'clicked' : r.opened ? 'opened' : 'delivered';
                 st.className = 'st ' + s; st.textContent = s[0].toUpperCase() + s.slice(1);
             }
         });

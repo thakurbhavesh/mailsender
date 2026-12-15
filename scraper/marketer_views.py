@@ -437,8 +437,8 @@ def history_live(request):
     """Opens and clicks for the rows on screen, so Email History updates without a reload."""
     ids = [int(i) for i in request.GET.get('ids', '').split(',') if i.isdigit()][:200]
     out = {}
-    for l in EmailLog.objects.filter(id__in=ids).only('id', 'status', 'opened_count', 'clicked_count', 'opened_at', 'last_opened_at'):
-        out[l.id] = {'status': l.status, 'opened': l.opened_count, 'clicked': l.clicked_count,
+    for l in EmailLog.objects.filter(id__in=ids).only('id', 'status', 'opened_count', 'clicked_count', 'opened_at', 'last_opened_at', 'replied_at'):
+        out[l.id] = {'status': l.status, 'opened': l.opened_count, 'clicked': l.clicked_count, 'replied': bool(l.replied_at),
                      'opened_at': (l.last_opened_at or l.opened_at).isoformat() if (l.last_opened_at or l.opened_at) else None}
     return JsonResponse({'rows': out, 'at': timezone.now().isoformat()})
 

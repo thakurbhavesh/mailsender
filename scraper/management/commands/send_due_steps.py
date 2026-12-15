@@ -86,6 +86,18 @@ class Command(BaseCommand):
                 if r['hard'] or r['soft'] or r['error']:
                     self.stdout.write('bounces %s: hard=%d soft=%d %s' % (r['account'], r['hard'], r['soft'], r['error']))
 
+            from scraper.email_replies import sync_all as sync_replies
+            for r in sync_replies(days=7):
+                if r['replies'] or r['error']:
+                    self.stdout.write('replies %s: %d %s' % (r['account'], r['replies'], r['error']))
+
+            # New leads: flag junk scraped addresses before anyone picks them for a campaign.
+            from scraper.junk_emails import mark_junk
+            from scraper.models import Place
+            junk = mark_junk(Place.objects.filter(email_status=''))
+            if junk:
+                self.stdout.write('junk emails flagged=%d' % junk)
+
             from scraper.email_service import process_campaigns
             ran = process_campaigns()
             if ran:
