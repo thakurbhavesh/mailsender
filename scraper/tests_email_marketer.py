@@ -557,3 +557,56 @@ class BounceTests(TestCase):
         self.assertTrue(is_platform_domain('instagram.com'))
         self.assertTrue(is_platform_domain('www.youtube.com'))
         self.assertFalse(is_platform_domain('acme.com'))
+
+
+class EmailVerifyTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user('vm', password='x')
+        CallerProfile.objects.create(user=self.user, role='email_marketer')
+        self.client.force_login(self.user)
+        job = ScrapeJob.objects.create(search_term='t')
+        mk = lambda n, e: Place.objects.create(job=job, unique_key=n, name=n, email=e)
+        self.good = mk('Good Co', 'owner@good.com')
+        self.bad = mk('Bad Co', 'nobody@good.com')
+        self.catch = mk('Catch Co', 'x@catch.com')
+        self.dead = mk('Dead Co', 'a@dead-domain.com')
+        self.typo = mk('Typo Co', 'broken@@mail')
+
+    def _fake_probe(self, host, addrs, timeout=10):
+        out = {}
+        for a in addrs:
+            if host == 'mx.catch.com':
+                out[a] = (250, 'OK')
+            else:
+                out[a] = (250, 'OK') if a.startswith('owner@') else (550, '5.1.1 User unknown')
+        return out
+
+    def test_verify_classifies_and_hides_invalid(self):
+        from . import email_verify as ev
+        mx = {'good.com': ['mx.good.com'], 'catch.com': ['mx.catch.com'], 'dead-domain.com': []}
+        with mock.patch.object(ev, 'mx_hosts', side_effect=lambda d, timeout=5: mx[d]), \
+             mock.patch.object(ev, '_probe', side_effect=self._fake_probe):
+            counts = ev.verify_places(Place.objects.all())
+        st = {p.name: p.email_status for p in Place.objects.all()}
+        self.assertEqual(st, {'Good Co': 'valid', 'Bad Co': 'invalid', 'Catch Co': 'risky',
+                              'Dead Co': 'invalid', 'Typo Co': 'invalid'})
+        self.assertEqual(counts, {'valid': 1, 'risky': 1, 'invalid': 3})
+        from .email_views import filtered_leads, QueryDict
+        names = {p.name for p in filtered_leads(QueryDict('mailed=all'))[0]}
+        self.assertEqual(names, {'Good Co', 'Catch Co'})
+        names = {p.name for p in filtered_leads(QueryDict('mailed=all&verify=valid'))[0]}
+        self.assertEqual(names, {'Good Co'})
+
+    def test_verify_view_starts_background_job(self):
+        from . import email_verify as ev
+        with mock.patch.object(ev, 'start_background', return_value=True) as sb:
+            r = self.client.post('/email/verify/', {'filters': 'mailed=all&q=Co'})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(sorted(sb.call_args[0][0]), sorted(Place.objects.values_list('id', flat=True)))
+        r = self.client.get('/email/verify/status/')
+        self.assertIn('counts', r.json())
+
+    def test_filtered_page_preselects_all_matching(self):
+        r = self.client.get('/email/compose/bulk/?mailed=all&q=Co')
+        self.assertContains(r, 'allMatching = true')
+        self.assertContains(r, 'Verify matching emails')

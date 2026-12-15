@@ -98,6 +98,10 @@ class Place(models.Model):
     address = models.TextField(blank=True, default='')
     # Where the email came from: found on the website / typed in, or guessed as info@domain (often bounces).
     email_guessed = models.BooleanField(default=False, db_index=True)
+    # Mailbox check (scraper/email_verify.py): '' not checked, valid, risky (catch-all/unknown), invalid.
+    email_status = models.CharField(max_length=10, blank=True, default='', db_index=True)
+    email_checked_at = models.DateTimeField(null=True, blank=True)
+    email_check_note = models.CharField(max_length=200, blank=True, default='')
     # Parsed from the address on save, for location filters. city=None means not parsed yet.
     city = models.CharField(max_length=80, null=True, blank=True, db_index=True)
     state = models.CharField(max_length=60, blank=True, default='', db_index=True)

@@ -118,6 +118,22 @@
     .cs-tag { display:inline-block; font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; margin-left:6px; vertical-align:1px; white-space:nowrap; }
     .cs-tag.new { background:#dcfce7; color:#166534; }
     .cs-tag.done { background:#fef3c7; color:#92400e; }
+    .cs-tag.risky { background:#e0ecfb; color:#1e4f8f; }
+    .cs-tag.bad { background:#fee2e2; color:#991b1b; }
+    :root[data-theme="dark"] .cs-tag.risky { background:#172b45; color:#93c5fd; }
+    :root[data-theme="dark"] .cs-tag.bad { background:#451a1a; color:#fca5a5; }
+    .cs-verify { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; margin:0 0 10px; border:1px solid var(--border); border-radius:12px; background:var(--surface-2, rgba(127,127,127,.05)); }
+    .cs-vstats { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:12.5px; }
+    .cs-vlabel { font-weight:700; color:var(--text); margin-right:4px; }
+    .cs-vs { padding:3px 10px; border-radius:999px; border:1px solid var(--border); color:var(--text-muted); text-decoration:none; white-space:nowrap; font-variant-numeric:tabular-nums; }
+    .cs-vs:hover { border-color:currentColor; }
+    .cs-vs b { color:var(--text); }
+    .cs-vs.ok::before, .cs-vs.warn::before, .cs-vs.bad::before { content:''; display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:6px; vertical-align:1px; }
+    .cs-vs.ok::before { background:#00b894; } .cs-vs.warn::before { background:#257de0; } .cs-vs.bad::before { background:#e5484d; }
+    .cs-vform { display:flex; align-items:center; gap:10px; margin:0; }
+    .cs-vprog { font-size:12.5px; color:var(--text-muted); display:inline-flex; align-items:center; gap:6px; font-variant-numeric:tabular-nums; }
+    .cs-spin { width:12px; height:12px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:csSpin .8s linear infinite; }
+    @keyframes csSpin { to { transform:rotate(360deg); } }
     :root[data-theme="dark"] .cs-tag.new { background:#064e3b; color:#6ee7b7; }
     :root[data-theme="dark"] .cs-tag.done { background:#3b2f15; color:#fcd34d; }
     .cs-links { display:flex; gap:14px; }
@@ -273,6 +289,8 @@
                         <select class="cs-select" name="reviews"><option value="">Any</option><option value="10" {% if f.reviews == '10' %}selected{% endif %}>10+ reviews</option><option value="50" {% if f.reviews == '50' %}selected{% endif %}>50+ reviews</option><option value="100" {% if f.reviews == '100' %}selected{% endif %}>100+ reviews</option><option value="500" {% if f.reviews == '500' %}selected{% endif %}>500+ reviews</option></select></label>
                     <label class="cs-f"><span>Added</span>
                         <select class="cs-select" name="added"><option value="">Any time</option><option value="7" {% if f.added == '7' %}selected{% endif %}>Last 7 days</option><option value="30" {% if f.added == '30' %}selected{% endif %}>Last 30 days</option><option value="90" {% if f.added == '90' %}selected{% endif %}>Last 90 days</option></select></label>
+                    <label class="cs-f"><span>Email check</span>
+                        <select class="cs-select" name="verify"><option value="">All (skip invalid)</option><option value="valid" {% if f.verify == 'valid' %}selected{% endif %}>Verified only</option><option value="ok" {% if f.verify == 'ok' %}selected{% endif %}>Verified + risky</option><option value="risky" {% if f.verify == 'risky' %}selected{% endif %}>Risky only</option><option value="unchecked" {% if f.verify == 'unchecked' %}selected{% endif %}>Not verified yet</option><option value="invalid" {% if f.verify == 'invalid' %}selected{% endif %}>Invalid (review only)</option></select></label>
                     <div class="cs-checks">
                         <label><input type="checkbox" name="has_phone" value="1" {% if f.has_phone == '1' %}checked{% endif %}> Has phone</label>
                         <label><input type="checkbox" name="has_website" value="1" {% if f.has_website == '1' %}checked{% endif %}> Has website</label>
@@ -309,6 +327,24 @@
             {% if dupes_hidden %}<p class="cs-hint" style="margin:-4px 0 10px;">{{ dupes_hidden }} leads share an email with another lead — each address is listed once, so nobody gets the same mail twice.</p>{% endif %}
         </form>
 
+        <div class="cs-verify" id="verifyBox">
+            <div class="cs-vstats">
+                <span class="cs-vlabel" title="Across all your leads">Email check · all leads</span>
+                <a href="?{{ filter_qs }}&verify=valid" class="cs-vs ok" title="Mail server confirmed the mailbox"><b id="vValid">{{ verify_counts.valid }}</b> verified</a>
+                <a href="?{{ filter_qs }}&verify=risky" class="cs-vs warn" title="Domain takes mail but the mailbox could not be confirmed (catch-all or private server)"><b id="vRisky">{{ verify_counts.risky }}</b> risky</a>
+                <a href="?{{ filter_qs }}&verify=invalid" class="cs-vs bad" title="No mail server or mailbox does not exist — never sent to"><b id="vInvalid">{{ verify_counts.invalid }}</b> invalid</a>
+                <a href="?{{ filter_qs }}&verify=unchecked" class="cs-vs" title="Not checked yet"><b id="vUnchecked">{{ verify_counts.unchecked }}</b> not checked</a>
+            </div>
+            <form method="post" action="{% url 'verify_emails' %}" class="cs-vform">{% csrf_token %}
+                <input type="hidden" name="filters" value="{{ filter_qs }}">
+                <span class="cs-vprog" id="vProg" {% if not verify_running.active %}hidden{% endif %}><span class="cs-spin"></span> Checking <b id="vDone">{{ verify_running.done }}</b> / <b id="vTotal">{{ verify_running.total }}</b></span>
+                <button type="submit" class="cs-btn soft" id="vBtn" {% if verify_running.active %}disabled{% endif %} title="Checks the mail server of every matching lead (all pages) without sending anything">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+                    Verify {% if has_filters %}matching{% else %}all{% endif %} emails
+                </button>
+            </form>
+        </div>
+
         <div class="cs-allbar" id="allBar" hidden>
             <span id="allMsg"></span>
             <button type="button" class="cs-btn soft" id="allBtn"></button>
@@ -325,7 +361,7 @@
                     <tr>
                         <td><input type="checkbox" form="sendForm" name="place_ids" value="{{ p.id }}" class="rcp" aria-label="Select {{ p.name }}"
                             data-name="{{ p.name }}" data-category="{{ p.category }}" data-address="{{ p.address }}" data-phone="{{ p.phone }}" data-website="{{ p.website }}" data-rating="{{ p.rating|default_if_none:'' }}"></td>
-                        <td><div class="cs-name" title="{{ p.name }}">{{ p.name }}</div><div class="cs-mail">{{ p.email }}{% if p.last_mailed %}<span class="cs-tag done" title="Last mailed {{ p.last_mailed|date:'d M Y, H:i' }}">Mailed {{ p.last_mailed|date:'j M' }}</span>{% elif mailed != 'new' %}<span class="cs-tag new">New</span>{% endif %}{% if p.email_guessed %}<span class="cs-tag done" title="Not found on their website — guessed, may bounce">Guessed</span>{% endif %}</div></td>
+                        <td><div class="cs-name" title="{{ p.name }}">{{ p.name }}</div><div class="cs-mail">{{ p.email }}{% if p.last_mailed %}<span class="cs-tag done" title="Last mailed {{ p.last_mailed|date:'d M Y, H:i' }}">Mailed {{ p.last_mailed|date:'j M' }}</span>{% elif mailed != 'new' %}<span class="cs-tag new">New</span>{% endif %}{% if p.email_guessed %}<span class="cs-tag done" title="Not found on their website — guessed, may bounce">Guessed</span>{% endif %}{% if p.email_status == 'valid' %}<span class="cs-tag new" title="{{ p.email_check_note }}">✓ Verified</span>{% elif p.email_status == 'risky' %}<span class="cs-tag risky" title="{{ p.email_check_note }}">Risky</span>{% elif p.email_status == 'invalid' %}<span class="cs-tag bad" title="{{ p.email_check_note }}">Invalid</span>{% endif %}</div></td>
                         <td><span class="score-pill score-{% if p.lead_score >= 70 %}hi{% elif p.lead_score >= 40 %}md{% else %}lo{% endif %}">{{ p.lead_score }}</span></td>
                         <td class="cs-cat" title="{{ p.category }}">{{ p.category|default:"—"|truncatechars:24 }}</td>
                         <td class="cs-cat" title="{{ p.address }}">{% if p.city %}<b style="color:var(--text);font-weight:600;">{{ p.city }}</b>{% endif %}{% if p.state and p.state != p.city %}<div>{{ p.state }}</div>{% endif %}{% if not p.city and not p.state %}—{% endif %}</td>
@@ -687,6 +723,18 @@
         [...fCity.options].forEach(o => { if (o.value) o.hidden = !!st && o.dataset.state !== st; });
     }
 
+    // Applying a filter selects every matching lead (all pages) - unticking any row narrows it to a manual pick.
+    if ({{ has_filters|yesno:"true,false" }} && rcps.length) { rcps.forEach(c => c.checked = true); allMatching = true; }
+    // Live progress while emails are being verified in the background.
+    (function pollVerify(running) {
+        if (!running) return;
+        setTimeout(() => fetch('{% url "verify_status" %}').then(r => r.json()).then(d => {
+            const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+            set('vDone', d.done); set('vTotal', d.total);
+            set('vValid', d.counts.valid); set('vRisky', d.counts.risky); set('vInvalid', d.counts.invalid); set('vUnchecked', d.counts.unchecked);
+            if (d.active) pollVerify(true); else location.reload();
+        }).catch(() => pollVerify(true)), 3000);
+    })({{ verify_running.active|yesno:"true,false" }});
     sync();
 })();
 </script>

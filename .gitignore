@@ -44,3 +44,5 @@ desktop.ini
 *.xlsx
 *.csv
 !scraper/fixtures/*.csv
+.email_verify_state.json
+.email_verify_job.json

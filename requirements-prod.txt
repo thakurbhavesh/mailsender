@@ -25,4 +25,5 @@ webdriver-manager>=4.0   # scraper/services.py imports it at module level
 requests>=2.31
 
 # For AI features
+dnspython>=2.4         # MX lookups for email verification
 google-genai>=1.0   # code imports `from google import genai`

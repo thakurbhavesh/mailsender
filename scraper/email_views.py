@@ -298,7 +298,8 @@ def queue_campaign(account, place_ids, template_id, throttle=2, name='', schedul
     from .email_service import start_campaign
     from .models import Campaign
     order = {int(pid): i for i, pid in enumerate(place_ids)}
-    rows = sorted(Place.objects.filter(id__in=place_ids).exclude(email='').values_list('id', 'email'),
+    rows = sorted(Place.objects.filter(id__in=place_ids).exclude(email='').exclude(email_status='invalid')
+                  .values_list('id', 'email'),
                   key=lambda r: order.get(r[0], 0))
     seen, ids = set(), []
     for pid, email in rows:
@@ -437,7 +438,7 @@ def _rules_only_count():
 
 
 LEAD_FILTER_KEYS = ('q', 'cat', 'state', 'city', 'lead_status', 'min_score', 'rating', 'reviews',
-                    'has_phone', 'has_website', 'added', 'dupes', 'job', 'guessed')
+                    'has_phone', 'has_website', 'added', 'dupes', 'job', 'guessed', 'verify')
 
 
 def filtered_leads(params):
@@ -469,6 +470,19 @@ def filtered_leads(params):
     places = places.exclude(email__in=Suppression.objects.values('email'))
     if f['guessed'] != '1':
         places = places.filter(email_guessed=False)
+    # Addresses the verifier found dead never go out unless explicitly listed.
+    if f['verify'] == 'invalid':
+        places = places.filter(email_status='invalid')
+    else:
+        places = places.exclude(email_status='invalid')
+        if f['verify'] == 'valid':
+            places = places.filter(email_status='valid')
+        elif f['verify'] == 'ok':
+            places = places.filter(email_status__in=('valid', 'risky'))
+        elif f['verify'] == 'risky':
+            places = places.filter(email_status='risky')
+        elif f['verify'] == 'unchecked':
+            places = places.filter(email_status='')
     if f['dupes'] != '1':
         # One row per email address: keep the first-added lead for each address.
         first = (Place.objects.exclude(email='').values('email').annotate(keep=Min('id')).values('keep'))
@@ -533,9 +547,46 @@ _FILTER_LABELS = {
     'has_website': lambda v: 'Has website', 'added': lambda v: f'Added in last {v} days',
     'min_score': lambda v: f'Score {v}+', 'dupes': lambda v: 'Showing duplicate emails',
     'guessed': lambda v: 'Including guessed emails',
+    'verify': lambda v: {'valid': 'Verified only', 'ok': 'Verified + risky', 'risky': 'Risky only',
+                         'unchecked': 'Not verified yet', 'invalid': 'Invalid emails'}.get(v, v),
     'lead_status': lambda v: dict(Place.LEAD_STATUS_CHOICES).get(v, v), 'q': lambda v: f'“{v}”',
     'cat': lambda v: v[2:], 'state': lambda v: v, 'city': lambda v: v, 'job': lambda v: f'Job #{v}',
 }
+
+
+def _verify_counts():
+    rows = Place.objects.exclude(email='').values('email_status').annotate(n=Count('id'))
+    c = {r['email_status'] or 'unchecked': r['n'] for r in rows}
+    return {k: c.get(k, 0) for k in ('valid', 'risky', 'invalid', 'unchecked')}
+
+
+def _verify_state():
+    from .email_verify import status
+    return status()
+
+
+@require_POST
+def verify_emails(request):
+    """Verify every lead matching the current filters (all pages), in the background."""
+    from .email_verify import start_background
+    params = QueryDict(request.POST.get('filters', ''))
+    places, _ = filtered_leads(params)
+    if request.POST.get('only_unchecked', '1') == '1':
+        places = places.filter(email_status='')
+    ids = list(places.values_list('id', flat=True)[:3000])
+    back = reverse('compose_bulk') + ('?' + params.urlencode() if params else '')
+    if not ids:
+        messages.info(request, 'Every matching email has already been verified.')
+    elif start_background(ids):
+        messages.success(request, f'Verifying {len(ids)} email{"s" if len(ids) != 1 else ""} in the background. '
+                                  'Invalid addresses will be removed from your sending lists automatically.')
+    else:
+        messages.warning(request, 'A verification run is already in progress. Please wait for it to finish.')
+    return redirect(back)
+
+
+def verify_status(request):
+    return JsonResponse({**_verify_state(), 'counts': _verify_counts()})
 
 
 def compose_bulk(request):
@@ -565,7 +616,7 @@ def compose_bulk(request):
             if k == 'state':
                 rest.pop('city', None)
             chips.append({'label': _FILTER_LABELS[k](f[k]), 'url': '?' + rest.urlencode()})
-    more_open = any(f[k] for k in ('min_score', 'rating', 'reviews', 'has_phone', 'has_website', 'added', 'dupes', 'guessed'))
+    more_open = any(f[k] for k in ('min_score', 'rating', 'reviews', 'has_phone', 'has_website', 'added', 'dupes', 'guessed', 'verify'))
     from .models import Suppression
     guessed_hidden = 0 if f['guessed'] == '1' else Place.objects.filter(email_guessed=True).exclude(email='').count()
     blocked = Suppression.objects.count()
@@ -578,6 +629,7 @@ def compose_bulk(request):
         'filter_qs': params.urlencode(),
         'has_filters': bool(chips), 'chips': chips, 'more_open': more_open, 'dupes_hidden': dupes_hidden,
         'guessed_hidden': guessed_hidden, 'blocked_count': blocked,
+        'verify_counts': _verify_counts(), 'verify_running': _verify_state(),
         'page': page, 'all_count': paginator.count,
         'tab_counts': f['tab_counts'], 'mailed': f['mailed'], 'sort': f['sort'],
         'accounts': accounts, 'templates': templates, 'default_account': default_acc,
