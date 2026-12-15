@@ -84,7 +84,7 @@ def parse_dsn(raw):
 
 def _short(reason):
     r = reason.lower()
-    if 'does not exist' in r or 'not found' in r or 'no such user' in r or '5.1.1' in r:
+    if 'does not exist' in r or 'not found' in r or 'no such user' in r or 'no such recipient' in r or 'unknown user' in r or '5.1.1' in r:
         return 'Address does not exist'
     if 'domain' in r and ('not' in r or 'no ' in r) or '5.1.2' in r or 'nxdomain' in r:
         return 'Domain does not accept email'
