@@ -383,8 +383,8 @@ def send_bulk(request):
         if result['later']:
             note.append(f'{result["later"]} will continue automatically tomorrow after today’s Gmail limit')
         messages.success(request, f'🚀 “{c.name}” started: {result["queued"]} emails'
-                                  + (f' ({"; ".join(note)})' if note else '') + '. Progress is shown below.')
-    return redirect(reverse('compose_bulk') + '#campaigns')
+                                  + (f' ({"; ".join(note)})' if note else '') + '. Live progress is shown here.')
+    return redirect('campaign_detail', campaign_id=c.id)
 
 
 def audience_label(params):
@@ -395,18 +395,6 @@ def audience_label(params):
         if v and not (k == 'state' and params.get('city')):
             parts.append(_FILTER_LABELS[k](v))
     return ' · '.join(parts)
-
-
-@require_POST
-def campaign_cancel(request, campaign_id):
-    from .models import Campaign
-    c = get_object_or_404(Campaign, id=campaign_id)
-    if c.status in ('scheduled', 'sending', 'paused'):
-        c.status = 'cancelled'
-        c.finished_at = timezone.now()
-        c.save(update_fields=['status', 'finished_at'])
-        messages.success(request, f'“{c.name}” cancelled. Emails already sent stay sent.')
-    return redirect(reverse('compose_bulk') + '#campaigns')
 
 
 def campaigns_live(request):
@@ -439,6 +427,11 @@ def _rules_only_count():
 
 LEAD_FILTER_KEYS = ('q', 'cat', 'state', 'city', 'lead_status', 'min_score', 'rating', 'reviews',
                     'has_phone', 'has_website', 'added', 'dupes', 'job', 'guessed', 'verify')
+
+
+def sendable_places():
+    """Leads that can actually be emailed (same safety rules as Leads & Send), for counts elsewhere."""
+    return filtered_leads(QueryDict('mailed=all'))[1]['safe']
 
 
 def filtered_leads(params):
@@ -487,6 +480,7 @@ def filtered_leads(params):
         # One row per email address: keep the first-added lead for each address.
         first = (Place.objects.exclude(email='').values('email').annotate(keep=Min('id')).values('keep'))
         places = places.filter(id__in=Subquery(first))
+    safe = places          # what can actually be sent to; dropdown counts are taken from this
     if f['q']:
         places = places.filter(Q(name__icontains=f['q']) | Q(email__icontains=f['q']) | Q(address__icontains=f['q']))
     places = apply_category(places, f['cat'])
@@ -527,12 +521,13 @@ def filtered_leads(params):
     else:
         sort = 'score'
         places = places.order_by('-lead_score', '-created_at')
-    return places, {**f, 'mailed': mailed, 'sort': sort, 'tab_counts': tab_counts}
+    return places, {**f, 'mailed': mailed, 'sort': sort, 'tab_counts': tab_counts, 'safe': safe}
 
 
-def _location_options():
+def _location_options(base=None):
     from collections import Counter
-    rows = Place.objects.exclude(email='').exclude(state='').values_list('state', 'city')
+    base = Place.objects.exclude(email='') if base is None else base
+    rows = base.exclude(state='').order_by().values_list('state', 'city')
     states, cities = Counter(), Counter()
     for st, ci in rows:
         states[st] += 1
@@ -600,8 +595,15 @@ def compose_bulk(request):
     accounts = EmailAccount.objects.filter(is_active=True)
     templates = EmailTemplate.objects.filter(is_active=True)
     default_acc = get_default_account()
-    groups, ungrouped = category_options(Place.objects.exclude(email=''))
-    states, cities = _location_options()
+    # Counts in the dropdowns use the same rules as the list (no guessed, bounced, invalid or duplicate
+    # addresses), so "Food & Hospitality (2)" really means 2 leads you can send to.
+    safe = f['safe']
+    groups, ungrouped = category_options(safe)
+    states, cities = _location_options(safe)
+    if f['cat'].startswith('g:') and f['cat'][2:] not in {g for g, _ in groups}:
+        groups.append((f['cat'][2:], 0))           # keep the chosen option visible even with 0 sendable
+    elif f['cat'].startswith('c:') and f['cat'][2:] not in {c for c, _ in ungrouped}:
+        ungrouped.append((f['cat'][2:], 0))
     params = request.GET.copy()
     params.pop('page', None)
     tab_params = params.copy()

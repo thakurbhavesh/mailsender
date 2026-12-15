@@ -1,0 +1,96 @@
+{% extends 'scraper/base.html' %}
+{% block title %}Campaigns — LeadHunt{% endblock %}
+{% block heading %}<span class="ui-h-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg></span>Campaigns{% endblock %}
+{% block subheading %}Every bulk send in one place — progress, opens, clicks and failures{% endblock %}
+{% block content %}
+{% include 'scraper/_ui.html' %}
+{% include 'scraper/campaigns/_styles.html' %}
+
+<div class="cp-top">
+    <form method="get" class="ui-search cp-search" role="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input class="ui-input" type="search" name="q" value="{{ q }}" placeholder="Search campaigns, audience or template…" aria-label="Search campaigns">
+        {% if tab %}<input type="hidden" name="status" value="{{ tab }}">{% endif %}
+    </form>
+    {% if any_active %}<span class="cp-live" title="Progress updates every 8 seconds"><i></i>Live</span>{% endif %}
+    <a href="{% url 'compose_bulk' %}" class="ui-btn primary cp-new">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>New campaign</a>
+</div>
+
+<div class="cp-kpis">
+    <div class="cp-kpi"><span class="ic c1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/></svg></span>
+        <div><div class="v">{{ kpi.campaigns }}</div><div class="l">Campaigns{% if kpi.active %} · <b class="cp-act">{{ kpi.active }} active</b>{% endif %}</div></div></div>
+    <div class="cp-kpi"><span class="ic c2"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.6 10.3 20.4 3.1c.8-.3 1.6.5 1.3 1.3l-7.2 17.8c-.3.8-1.5.8-1.8 0l-2.6-6.5a1 1 0 0 0-.5-.5l-6.5-2.6c-.8-.3-.8-1.5 0-1.8Z"/></svg></span>
+        <div><div class="v">{{ kpi.sent }}</div><div class="l">Emails delivered{% if kpi.failed %} · {{ kpi.fail_rate }}% failed{% endif %}</div></div></div>
+    <div class="cp-kpi"><span class="ic c3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></span>
+        <div><div class="v">{{ kpi.open_rate }}%</div><div class="l">Open rate · {{ kpi.opened }} people</div></div></div>
+    <div class="cp-kpi"><span class="ic c4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span>
+        <div><div class="v">{{ kpi.click_rate }}%</div><div class="l">Click rate · {{ kpi.clicked }} people</div></div></div>
+</div>
+
+{% if best %}
+<a class="cp-best" href="{% url 'campaign_detail' best.id %}">
+    <span class="tr" aria-hidden="true">🏆</span>
+    <div><small>Best performing campaign</small><b>{{ best.name }}</b></div>
+    <span class="cp-best-n"><b>{{ best.open_rate }}%</b> opened</span>
+    <span class="cp-best-n"><b>{{ best.click_rate }}%</b> clicked</span>
+    <span class="cp-best-n"><b>{{ best.sent }}</b> delivered</span>
+    <span class="go">View report →</span>
+</a>
+{% endif %}
+
+<section class="ui-card">
+    <div class="cp-bar">
+        <nav class="ui-seg" aria-label="Filter campaigns">
+            {% for k, label, n in tabs %}<a href="?{% if q %}q={{ q|urlencode }}&{% endif %}status={{ k }}" class="{% if tab == k %}on{% endif %}">{{ label }} <span class="n">{{ n }}</span></a>{% endfor %}
+        </nav>
+        <span class="ui-muted" style="margin-left:auto;font-size:12.5px;">Times in IST · open and click rates count real people only</span>
+    </div>
+
+    {% if page.object_list %}
+    <div class="ui-table-wrap">
+    <table class="ui-table cp-table">
+        <thead><tr><th>Campaign</th><th style="width:150px;">Status</th><th style="width:220px;">Progress</th><th style="width:110px;">Opened</th><th style="width:110px;">Clicked</th><th style="width:140px;">When</th><th style="width:150px;"><span class="ui-sr">Actions</span></th></tr></thead>
+        <tbody>
+        {% for c in page.object_list %}
+        <tr data-camp="{{ c.id }}" {% if c.is_active %}data-live{% endif %}>
+            <td>
+                <a href="{% url 'campaign_detail' c.id %}" class="cp-name" title="{{ c.name }}">{{ c.name }}</a>
+                <div class="cp-sub">{{ c.audience|default:"Hand-picked leads"|truncatechars:60 }}</div>
+                <div class="cp-meta"><span title="Template">📄 {{ c.template.name|default:"Template removed"|truncatechars:34 }}</span>{% if c.account %}<span title="Sent from">✉ {{ c.account.email|truncatechars:30 }}</span>{% endif %}</div>
+            </td>
+            <td class="js-st">{% include 'scraper/campaigns/_status.html' %}</td>
+            <td class="js-prog">
+                <div class="cp-prog" role="progressbar" aria-valuenow="{{ c.pct }}" aria-valuemin="0" aria-valuemax="100"><i class="ok" style="width:{% widthratio c.sent c.total 100 %}%"></i><i class="bad" style="width:{% widthratio c.failed c.total 100 %}%"></i></div>
+                <div class="cp-pn"><b>{{ c.done }}</b> / {{ c.total }}{% if c.failed %} · <span class="bad">{{ c.failed }} failed</span>{% endif %}{% if c.pending and c.status != 'cancelled' %} · {{ c.pending }} left{% endif %}</div>
+            </td>
+            <td class="js-open"><div class="cp-rate">{{ c.open_rate }}%</div><div class="cp-pn">{{ c.opened }} of {{ c.sent }}</div></td>
+            <td class="js-click"><div class="cp-rate">{{ c.click_rate }}%</div><div class="cp-pn">{{ c.clicked }} of {{ c.sent }}</div></td>
+            <td class="cp-when">{% if c.status == 'scheduled' %}<b>{{ c.scheduled_for|date:'d M, h:i A' }}</b><div class="cp-pn">scheduled</div>{% else %}<b>{{ c.started_at|default:c.created_at|date:'d M, h:i A' }}</b><div class="cp-pn">{% if c.finished_at %}finished {{ c.finished_at|date:'d M' }}{% else %}by {{ c.created_by.username|default:"—" }}{% endif %}</div>{% endif %}</td>
+            <td class="cp-acts">
+                <a class="ui-btn sm" href="{% url 'campaign_detail' c.id %}">Report</a>
+                {% if c.is_active %}{% include 'scraper/campaigns/_actions.html' with next=request.get_full_path %}{% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% if page.paginator.num_pages > 1 %}
+    <nav class="ui-pager" aria-label="Pages" style="margin-top:14px;">
+        <a href="?{% if qs %}{{ qs }}&{% endif %}page={% if page.has_previous %}{{ page.previous_page_number }}{% else %}1{% endif %}" class="{% if not page.has_previous %}off{% endif %}" aria-label="Previous page">‹</a>
+        <span class="cur">{{ page.number }} / {{ page.paginator.num_pages }}</span>
+        <a href="?{% if qs %}{{ qs }}&{% endif %}page={% if page.has_next %}{{ page.next_page_number }}{% else %}{{ page.number }}{% endif %}" class="{% if not page.has_next %}off{% endif %}" aria-label="Next page">›</a>
+    </nav>
+    {% endif %}
+    {% else %}
+    <div class="cp-empty">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>
+        <b>{% if q or tab %}No campaigns match{% else %}No campaigns yet{% endif %}</b>
+        <p>{% if q or tab %}Try another search or tab.{% else %}Pick your leads, choose a template and send — every send shows up here with live results.{% endif %}</p>
+        <a href="{% url 'compose_bulk' %}" class="ui-btn primary">Create your first campaign</a>
+    </div>
+    {% endif %}
+</section>
+{% include 'scraper/campaigns/_live.html' %}
+{% endblock %}

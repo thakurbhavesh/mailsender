@@ -206,28 +206,33 @@ def run_campaign(campaign_id):
     c = Campaign.objects.select_related('account', 'template').get(id=campaign_id)
     if c.status not in ('scheduled', 'sending', 'paused') or not c.account or not c.template:
         return
+    import secrets
+    token = secrets.token_hex(6)
+    claimed = Campaign.objects.filter(id=c.id, status=c.status).update(
+        status='sending', started_at=c.started_at or timezone.now(), last_activity=timezone.now(), run_token=token)
+    if not claimed:          # changed (paused, cancelled, started elsewhere) since we read it
+        return
+    mine = Campaign.objects.filter(id=c.id, status='sending', run_token=token)
     done = set(EmailLog.objects.filter(campaign=c).values_list('place_id', flat=True))
     todo = [pid for pid in c.place_ids if pid not in done]
-    Campaign.objects.filter(id=c.id).update(status='sending', started_at=c.started_at or timezone.now(),
-                                            last_activity=timezone.now())
     account, template = c.account, c.template
-    for i, pid in enumerate(todo):
-        if i % 5 == 0 and Campaign.objects.filter(id=c.id, status='cancelled').exists():
+    for pid in todo:
+        if not mine.exists():       # paused, cancelled, or another run took over
             return
         account.refresh_from_db(fields=['sent_today', 'last_reset'])
         account.reset_quota_if_needed()
         if account.quota_remaining <= 0:
-            Campaign.objects.filter(id=c.id).update(status='paused', last_activity=timezone.now())
+            mine.update(status='paused', last_activity=timezone.now())
             return
         place = Place.objects.filter(id=pid).first()
-        if place and place.email:
+        if place and place.email and not EmailLog.objects.filter(campaign=c, place_id=pid).exists():
             try:
                 send_one(account, place, template, campaign=c)
             except Exception:
                 pass
         Campaign.objects.filter(id=c.id).update(last_activity=timezone.now())
         time.sleep(c.throttle)
-    Campaign.objects.filter(id=c.id).exclude(status='cancelled').update(status='sent', finished_at=timezone.now())
+    mine.update(status='sent', finished_at=timezone.now())
     close_old_connections()
 
 

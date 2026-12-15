@@ -385,6 +385,7 @@ class Campaign(models.Model):
     """One bulk send: who, what, from where, and when. EmailLogs point back to it."""
     STATUS_CHOICES = [
         ('scheduled', 'Scheduled'), ('sending', 'Sending'), ('paused', 'Paused — daily limit'),
+        ('held', 'Paused by you'),
         ('sent', 'Sent'), ('cancelled', 'Cancelled'),
     ]
     name = models.CharField(max_length=160)
@@ -400,6 +401,9 @@ class Campaign(models.Model):
     started_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
     last_activity = models.DateTimeField(null=True, blank=True)
+    # Each sending run writes its own token; a run stops as soon as the token changes, so pause/resume
+    # can never leave two runs sending the same campaign.
+    run_token = models.CharField(max_length=16, blank=True, default='')
 
     class Meta:
         ordering = ['-created_at']

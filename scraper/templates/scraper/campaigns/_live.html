@@ -1,0 +1,30 @@
+<script>
+(() => {
+    const rows = [...document.querySelectorAll('[data-camp][data-live]')];
+    if (!rows.length) return;
+    const ST = { sending: ['sending', '<i></i>Sending'], scheduled: ['sched', 'Scheduled'], paused: ['limit', 'Waiting · daily limit'],
+                 held: ['held', 'Paused'], cancelled: ['off', 'Cancelled'], sent: ['done', 'Completed'] };
+    const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
+    async function tick() {
+        if (document.hidden) return;
+        let d;
+        try { d = await (await fetch("{% url 'campaign_progress' %}?ids=" + rows.map(r => r.dataset.camp).join(','))).json(); } catch (_) { return; }
+        let finished = false;
+        d.campaigns.forEach(c => {
+            document.querySelectorAll(`[data-camp="${c.id}"]`).forEach(el => {
+                const set = (sel, html) => { const n = el.querySelector(sel); if (n) n.innerHTML = html; };
+                const st = ST[c.status];
+                if (st) set('.js-st', `<span class="cp-st ${st[0]}">${st[1]}</span>`);
+                set('.js-prog', `<div class="cp-prog"><i class="ok" style="width:${pct(c.sent, c.total)}%"></i><i class="bad" style="width:${pct(c.failed, c.total)}%"></i></div>` +
+                    `<div class="cp-pn"><b>${c.done}</b> / ${c.total}${c.failed ? ` · <span class="bad">${c.failed} failed</span>` : ''}${c.pending && c.status !== 'cancelled' ? ` · ${c.pending} left` : ''}</div>`);
+                set('.js-open', `<div class="cp-rate">${c.open_rate}%</div><div class="cp-pn">${c.opened} of ${c.sent}</div>`);
+                set('.js-click', `<div class="cp-rate">${c.click_rate}%</div><div class="cp-pn">${c.clicked} of ${c.sent}</div>`);
+                el.querySelectorAll('[data-k]').forEach(n => { if (c[n.dataset.k] !== undefined) n.textContent = c[n.dataset.k] + (n.dataset.suffix || ''); });
+                if (el.dataset.status && el.dataset.status !== c.status) finished = true;
+            });
+        });
+        if (finished) location.reload();     // status changed on the report page: refresh buttons and tables
+    }
+    setInterval(tick, 8000);
+})();
+</script>

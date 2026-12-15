@@ -98,9 +98,14 @@ def _reply(texts, chips=None, state=None, card=None, done=False):
 
 
 # ─────────────────────────── understanding text ──────────────────────────
+def _sendable():
+    from .email_views import sendable_places
+    return sendable_places()
+
+
 def _options():
-    groups, _ = category_options(Place.objects.exclude(email=''))
-    places = Place.objects.exclude(email='').exclude(state='')
+    groups, _ = category_options(_sendable())
+    places = _sendable().exclude(state='').order_by()
     states = Counter(places.values_list('state', flat=True))
     cities = Counter(places.exclude(city='').values_list('state', 'city'))
     return {
@@ -207,7 +212,7 @@ def _merge(st, found, opts):
 def _ask(st):
     """Ask for the first missing slot, or show the summary card."""
     if not st.get('category'):
-        groups, _ = category_options(Place.objects.exclude(email=''))
+        groups, _ = category_options(_sendable())
         chips = [{'label': f'{g} · {n}', 'set': {'category': 'g:' + g}} for g, n in groups[:10]]
         chips.append({'label': 'All categories', 'set': {'category': ANY}})
         return _reply(['Which **category** would you like to target?'], chips, st)
@@ -498,7 +503,7 @@ def _analyze(domain):
         about = _fetch_text(url.rstrip('/') + '/about', limit=2500)
     except Exception:
         pass
-    groups, _ = category_options(Place.objects.exclude(email=''))
+    groups, _ = category_options(_sendable())
     cats = {g: n for g, n in groups}
     prompt = f"""You are a senior B2B go-to-market strategist for the Indian market. Study this company's website and
 produce an outreach brief. Professional English. Be specific to what the site actually says; do not invent facts.

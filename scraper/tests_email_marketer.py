@@ -643,3 +643,62 @@ class TrackingAccuracyTests(TestCase):
         apply_bounce(acc, 'p@x.test', 'hard', '550 5.1.1 no such user', timezone.now())
         log.refresh_from_db()
         self.assertEqual((log.status, log.opened_count, log.bot_hits), ('failed', 0, 2))
+
+
+class CampaignPageTests(TestCase):
+    def setUp(self):
+        from .models import Campaign, EmailAccount, Suppression
+        self.user = User.objects.create_user('cmk', password='x')
+        CallerProfile.objects.create(user=self.user, role='email_marketer')
+        self.client.force_login(self.user)
+        CategoryGroup.objects.create(raw='Cafe', group='Food & Hospitality', source='manual')
+        job = ScrapeJob.objects.create(search_term='t')
+        mk = lambda k, **kw: Place.objects.create(job=job, unique_key=k, name=k, category='Cafe', **kw)
+        self.ok1, self.ok2 = mk('ok1', email='a@cafe.test'), mk('ok2', email='b@cafe.test')
+        mk('guess', email='info@g.test', email_guessed=True)
+        mk('dead', email='x@dead.test', email_status='invalid')
+        mk('blocked', email='z@cafe.test')
+        Suppression.objects.create(email='z@cafe.test', reason='bounced')
+        self.acc = EmailAccount.objects.create(name='S', email='s@example.com', app_password='x' * 16)
+        self.tpl = EmailTemplate.objects.create(name='T', subject='s', body_html='b')
+        self.c = Campaign.objects.create(name='Cafes Dec', account=self.acc, template=self.tpl,
+                                         place_ids=[self.ok1.id, self.ok2.id], status='sending')
+        EmailLog.objects.create(campaign=self.c, place=self.ok1, to_email='a@cafe.test', subject='s',
+                                body_html='b', status='sent', sent_at=timezone.now(), opened_count=1)
+
+    def test_category_count_matches_list(self):
+        r = self.client.get('/email/compose/bulk/?mailed=all&cat=g:Food+%26+Hospitality')
+        self.assertContains(r, 'Food &amp; Hospitality (2)')
+        self.assertEqual(r.context['all_count'], 2)
+
+    def test_list_and_detail_pages(self):
+        r = self.client.get('/email/campaigns/')
+        self.assertContains(r, 'Cafes Dec')
+        self.assertContains(r, '100.0%')         # 1 delivered, 1 opened
+        r = self.client.get(f'/email/campaigns/{self.c.id}/')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(dict((k, n) for k, _, n in r.context['tabs'])['pending'], 1)
+        r = self.client.get(f'/email/campaigns/{self.c.id}/?show=pending')
+        self.assertContains(r, 'b@cafe.test')
+        self.assertEqual(self.client.get('/email/campaigns/progress/?ids=%d' % self.c.id).json()['campaigns'][0]['done'], 1)
+
+    def test_pause_resume_cancel(self):
+        from unittest import mock as m
+        from .models import Campaign
+        self.client.post(f'/email/campaigns/{self.c.id}/pause/')
+        self.c.refresh_from_db()
+        self.assertEqual(self.c.status, 'held')
+        with m.patch('scraper.email_service.start_campaign') as sc:
+            self.client.post(f'/email/campaigns/{self.c.id}/resume/')
+        self.assertTrue(sc.called)
+        self.assertEqual(Campaign.objects.get(id=self.c.id).status, 'paused')
+        self.client.post(f'/email/campaigns/{self.c.id}/cancel/')
+        self.assertEqual(Campaign.objects.get(id=self.c.id).status, 'cancelled')
+
+    def test_held_campaign_is_not_sent(self):
+        from .email_service import run_campaign
+        from .models import Campaign
+        Campaign.objects.filter(id=self.c.id).update(status='held')
+        with mock.patch('scraper.email_service.send_one') as so:
+            run_campaign(self.c.id)
+        self.assertFalse(so.called)

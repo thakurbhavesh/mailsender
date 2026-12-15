@@ -505,6 +505,7 @@
         <span class="tile"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="12" width="4" height="8" rx="1"/><rect x="10" y="7" width="4" height="13" rx="1"/><rect x="16" y="3" width="4" height="17" rx="1"/></svg></span>
         Campaigns
         <span class="cs-pill">{{ campaigns|length }} recent</span>
+        <a href="{% url 'campaign_list' %}" class="cs-link" style="margin-left:auto;font-size:13px;">View all campaigns →</a>
     </h2>
     {% if campaigns %}
     <div class="cs-table" style="max-height:none;">
@@ -514,15 +515,15 @@
             {% for c in campaigns %}
                 <tr data-camp="{{ c.id }}">
                     <td><div class="cs-name" title="{{ c.name }}">{{ c.name }}</div><div class="cs-mail">{{ c.audience|default:"—" }} · {{ c.template.name|default:"template removed" }}</div></td>
-                    <td>{% if c.status == 'sending' %}<span class="cs-st sending">Sending</span>{% elif c.status == 'scheduled' %}<span class="cs-st sched">Scheduled</span>{% elif c.status == 'paused' %}<span class="cs-st paused" title="Continues automatically when the daily limit resets">Paused · limit</span>{% elif c.status == 'cancelled' %}<span class="cs-st off">Cancelled</span>{% else %}<span class="cs-st done">Sent</span>{% endif %}</td>
+                    <td>{% if c.status == 'sending' %}<span class="cs-st sending">Sending</span>{% elif c.status == 'scheduled' %}<span class="cs-st sched">Scheduled</span>{% elif c.status == 'paused' %}<span class="cs-st paused" title="Continues automatically when the daily limit resets">Paused · limit</span>{% elif c.status == 'held' %}<span class="cs-st paused">Paused</span>{% elif c.status == 'cancelled' %}<span class="cs-st off">Cancelled</span>{% else %}<span class="cs-st done">Sent</span>{% endif %}</td>
                     <td><div class="cs-prog"><i style="width:{{ c.pct }}%"></i></div><div class="cs-mail">{{ c.done }} of {{ c.total }}{% if c.failed %} · {{ c.failed }} failed{% endif %}</div></td>
                     <td><b>{{ c.open_rate }}%</b><div class="cs-mail">{{ c.opened }}</div></td>
                     <td><b>{{ c.click_rate }}%</b><div class="cs-mail">{{ c.clicked }}</div></td>
                     <td class="cs-mail">{% if c.status == 'scheduled' %}{{ c.scheduled_for|date:'d M, h:i A' }}{% else %}{{ c.started_at|default:c.created_at|date:'d M, h:i A' }}{% endif %}</td>
                     <td style="text-align:right;white-space:nowrap;">
-                        <a class="cs-btn" style="height:30px;" href="{% url 'email_history' %}?campaign={{ c.id }}">Report</a>
-                        {% if c.status in 'scheduled sending paused' %}
-                        <form method="post" action="{% url 'campaign_cancel' c.id %}" style="display:inline;margin:0;" onsubmit="return confirm('Cancel “{{ c.name|escapejs }}”? Emails already sent stay sent.');">{% csrf_token %}<button class="cs-btn" style="height:30px;color:#e11d48;">Cancel</button></form>
+                        <a class="cs-btn" style="height:30px;" href="{% url 'campaign_detail' c.id %}">Report</a>
+                        {% if c.status in 'scheduled sending paused held' %}
+                        <form method="post" action="{% url 'campaign_cancel' c.id %}" style="display:inline;margin:0;" onsubmit="return confirm('Cancel “{{ c.name|escapejs }}”? Emails already sent stay sent.');">{% csrf_token %}<input type="hidden" name="next" value="{% url 'compose_bulk' %}#campaigns"><button class="cs-btn" style="height:30px;color:#e11d48;">Cancel</button></form>
                         {% endif %}
                     </td>
                 </tr>
@@ -710,7 +711,7 @@
                 td[2].innerHTML = `<div class="cs-prog"><i style="width:${c.pct}%"></i></div><div class="cs-mail">${c.done} of ${c.total}${c.failed ? ' · ' + c.failed + ' failed' : ''}</div>`;
                 td[3].innerHTML = `<b>${c.open_rate}%</b><div class="cs-mail">${c.opened}</div>`;
                 td[4].innerHTML = `<b>${c.click_rate}%</b><div class="cs-mail">${c.clicked}</div>`;
-                const st = { sending: ['sending', 'Sending'], scheduled: ['sched', 'Scheduled'], paused: ['paused', 'Paused · limit'], cancelled: ['off', 'Cancelled'], sent: ['done', 'Sent'] }[c.status];
+                const st = { sending: ['sending', 'Sending'], scheduled: ['sched', 'Scheduled'], paused: ['paused', 'Paused · limit'], held: ['paused', 'Paused'], cancelled: ['off', 'Cancelled'], sent: ['done', 'Sent'] }[c.status];
                 if (st) td[1].innerHTML = `<span class="cs-st ${st[0]}">${st[1]}</span>`;
             });
         }, 10000);

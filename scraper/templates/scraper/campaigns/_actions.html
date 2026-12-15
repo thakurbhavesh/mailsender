@@ -1,0 +1,8 @@
+<span class="cp-actbtns">
+{% if c.status == 'held' %}
+<form method="post" action="{% url 'campaign_resume' c.id %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><button class="ui-btn sm cp-resume" title="Continue sending">▶ Resume</button></form>
+{% else %}
+<form method="post" action="{% url 'campaign_pause' c.id %}">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><button class="ui-btn sm" title="Stop sending for now — resume any time">❚❚ Pause</button></form>
+{% endif %}
+<form method="post" action="{% url 'campaign_cancel' c.id %}" onsubmit="return confirm('Cancel “{{ c.name|escapejs }}”? Emails already sent stay sent; the rest will not go out.');">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}"><button class="ui-btn sm cp-cancel" title="Stop for good">Cancel</button></form>
+</span>

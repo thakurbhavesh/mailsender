@@ -1,0 +1,223 @@
+{% extends 'scraper/base.html' %}
+{% block title %}{{ c.name }} — Campaigns — LeadHunt{% endblock %}
+{% block heading %}<span class="ui-h-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg></span>Campaign report{% endblock %}
+{% block subheading %}<a href="{% url 'campaign_list' %}" style="color:inherit;">Campaigns</a> › {{ c.name|truncatechars:60 }}{% endblock %}
+{% block content %}
+{% include 'scraper/_ui.html' %}
+{% include 'scraper/campaigns/_styles.html' %}
+<style>
+    .cd-head { display:flex; gap:18px; align-items:flex-start; flex-wrap:wrap; }
+    .cd-title { flex:1; min-width:280px; }
+    .cd-title h2 { margin:0; font-size:21px; letter-spacing:-.3px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .cd-rename summary { list-style:none; cursor:pointer; font-size:12px; color:var(--text-muted); font-weight:600; }
+    .cd-rename summary::-webkit-details-marker { display:none; }
+    .cd-rename form { display:flex; gap:6px; margin-top:8px; }
+    .cd-rename input { height:34px; max-width:340px; }
+    .cd-facts { display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:10px; font-size:12.5px; color:var(--text-muted); }
+    .cd-facts b { color:var(--text); font-weight:600; }
+    .cd-btns { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .cd-progress { margin-top:18px; padding:14px 16px; border-radius:14px; background:var(--code-bg); }
+    .cd-progress .row { display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-bottom:8px; flex-wrap:wrap; }
+    .cd-progress .big { font-size:20px; font-weight:800; font-variant-numeric:tabular-nums; }
+    .cd-progress .cp-prog { height:12px; }
+    .cd-legend { display:flex; gap:14px; font-size:12px; color:var(--text-muted); margin-top:8px; flex-wrap:wrap; }
+    .cd-legend i { display:inline-block; width:9px; height:9px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
+
+    .cd-kpis { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; margin:16px 0; }
+    @media (max-width:1180px) { .cd-kpis { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+    .cd-kpi { padding:14px 16px; border-radius:14px; border:1px solid var(--border); background:var(--card); position:relative; overflow:hidden; }
+    .cd-kpi::before { content:''; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--accent); }
+    .cd-kpi .l { font-size:12px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:.3px; }
+    .cd-kpi .v { font-size:26px; font-weight:800; color:var(--text); margin-top:4px; font-variant-numeric:tabular-nums; letter-spacing:-.5px; }
+    .cd-kpi .s { font-size:12.5px; color:var(--text-muted); }
+
+    .cd-grid { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); gap:16px; margin-bottom:16px; }
+    @media (max-width:1100px) { .cd-grid { grid-template-columns:1fr; } }
+    .cd-h { font-size:14.5px; font-weight:800; margin:0 0 12px; display:flex; align-items:center; gap:8px; }
+    .cd-funnel { display:grid; gap:10px; }
+    .cd-fr { display:grid; grid-template-columns:110px 1fr 120px; align-items:center; gap:12px; font-size:13px; }
+    .cd-fr .lab { color:var(--text-muted); font-weight:600; }
+    .cd-fr .track { height:26px; border-radius:8px; background:var(--code-bg); overflow:hidden; }
+    .cd-fr .fill { height:100%; border-radius:8px; min-width:3px; transition:width .6s; }
+    .cd-fr .num { text-align:right; font-variant-numeric:tabular-nums; } .cd-fr .num b { font-size:14px; }
+    .cd-chart { width:100%; height:170px; display:block; }
+    .cd-chart text { font-size:10.5px; fill:var(--text-muted); }
+    .cd-list { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+    .cd-list li { display:flex; justify-content:space-between; gap:10px; font-size:13px; padding:8px 10px; border-radius:10px; background:var(--code-bg); }
+    .cd-list li span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+    .cd-list li b { flex:none; font-variant-numeric:tabular-nums; }
+    .cd-empty-s { font-size:13px; color:var(--text-muted); margin:0; }
+    .st { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px; white-space:nowrap; }
+    .st::before { content:''; width:6px; height:6px; border-radius:50%; background:currentColor; }
+    .st.delivered { background:#dcfce7; color:#15803d; } .st.opened { background:#ede9fe; color:#6d28d9; }
+    .st.clicked { background:#dbeafe; color:#1d4ed8; } .st.failed, .st.bounced { background:#ffe4e6; color:#be123c; }
+    .st.sending, .st.pending { background:#fef3c7; color:#b45309; }
+    :root[data-theme="dark"] .st.delivered { background:#064e3b; color:#6ee7b7; } :root[data-theme="dark"] .st.opened { background:#2e1065; color:#c4b5fd; }
+    :root[data-theme="dark"] .st.clicked { background:#1e3a5f; color:#93c5fd; } :root[data-theme="dark"] .st.failed, :root[data-theme="dark"] .st.bounced { background:#4c1515; color:#fca5a5; }
+    .cd-who a, .cd-facts a { text-decoration:none; color:inherit; }
+    .cd-who a:hover b, .cd-facts a:hover b { color:var(--primary); }
+    .cd-who b { display:block; font-size:13.5px; color:var(--text); }
+    .cd-who small { color:var(--text-muted); font-size:12px; }
+</style>
+
+<div data-camp="{{ c.id }}" data-status="{{ c.status }}" {% if c.is_active %}data-live{% endif %}>
+<section class="ui-card">
+    <div class="cd-head">
+        <div class="cd-title">
+            <h2>{{ c.name }} <span class="js-st">{% include 'scraper/campaigns/_status.html' %}</span></h2>
+            <details class="cd-rename"><summary>✎ Rename</summary>
+                <form method="post" action="{% url 'campaign_rename' c.id %}">{% csrf_token %}
+                    <input class="ui-input" name="name" value="{{ c.name }}" maxlength="160" aria-label="Campaign name" required>
+                    <button class="ui-btn sm primary">Save</button></form>
+            </details>
+            <div class="cd-facts">
+                <span>👥 <b>{{ c.audience|default:"Hand-picked leads" }}</b></span>
+                <span>📄 {% if c.template %}<a href="{% url 'email_template_preview' c.template.id %}" target="_blank" rel="noopener"><b>{{ c.template.name }}</b></a>{% else %}<b>Template removed</b>{% endif %}</span>
+                {% if c.account %}<span>✉ <b>{{ c.account.email }}</b></span>{% endif %}
+                <span>⏱ <b>{{ c.throttle }}s</b> between emails</span>
+                <span>🗓 Created <b>{{ c.created_at|date:'d M Y, h:i A' }}</b>{% if c.created_by %} by <b>{{ c.created_by.username }}</b>{% endif %}</span>
+            </div>
+        </div>
+        <div class="cd-btns">
+            {% if c.is_active %}{% include 'scraper/campaigns/_actions.html' with next='' %}{% endif %}
+            <a class="ui-btn" href="{% url 'email_history' %}?campaign={{ c.id }}&range=all">Open in Email History</a>
+            <a class="ui-btn primary" href="{% url 'email_history_export' %}?campaign={{ c.id }}&range=all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Export CSV</a>
+        </div>
+    </div>
+
+    <div class="cd-progress">
+        <div class="row">
+            <span><span class="big"><span data-k="done">{{ c.done }}</span> / {{ c.total }}</span> <span class="ui-muted">emails processed</span></span>
+            <span class="ui-muted" style="font-size:13px;">
+                {% if c.status == 'scheduled' %}Starts <b style="color:var(--text);">{{ c.scheduled_for|date:'d M Y, h:i A' }} IST</b>
+                {% elif c.status == 'sending' %}About <b style="color:var(--text);">{{ eta_minutes }} min</b> left
+                {% elif c.status == 'paused' %}Today's Gmail limit reached — continues automatically tomorrow
+                {% elif c.status == 'held' %}Paused by you — press Resume to continue
+                {% elif c.status == 'cancelled' %}Cancelled {{ c.finished_at|date:'d M, h:i A' }} — {{ c.pending|default:"the remaining" }} not sent
+                {% else %}Finished {{ c.finished_at|date:'d M Y, h:i A' }}{% if c.started_at and c.finished_at %} · took {{ c.started_at|timesince:c.finished_at }}{% endif %}{% endif %}
+            </span>
+        </div>
+        <div class="js-prog"><div class="cp-prog"><i class="ok" style="width:{% widthratio c.sent c.total 100 %}%"></i><i class="bad" style="width:{% widthratio c.failed c.total 100 %}%"></i></div>
+            <div class="cp-pn"><b>{{ c.done }}</b> / {{ c.total }}{% if c.failed %} · <span class="bad">{{ c.failed }} failed</span>{% endif %}{% if c.pending and c.status != 'cancelled' %} · {{ c.pending }} left{% endif %}</div></div>
+        <div class="cd-legend"><span><i style="background:#6366f1;"></i>Delivered</span><span><i style="background:#e5484d;"></i>Failed / bounced</span><span><i style="background:var(--border);"></i>Not sent yet</span></div>
+    </div>
+</section>
+
+<div class="cd-kpis">
+    <div class="cd-kpi" style="--accent:#7c3aed;"><div class="l">Recipients</div><div class="v">{{ c.total }}</div><div class="s">unique email addresses</div></div>
+    <div class="cd-kpi" style="--accent:#6366f1;"><div class="l">Delivered</div><div class="v" data-k="sent">{{ c.sent }}</div><div class="s">{% widthratio c.sent c.total 100 %}% of recipients</div></div>
+    <div class="cd-kpi" style="--accent:#00b894;"><div class="l">Opened</div><div class="v"><span data-k="open_rate" data-suffix="%">{{ c.open_rate }}%</span></div><div class="s"><span data-k="opened">{{ c.opened }}</span> people</div></div>
+    <div class="cd-kpi" style="--accent:#257de0;"><div class="l">Clicked</div><div class="v"><span data-k="click_rate" data-suffix="%">{{ c.click_rate }}%</span></div><div class="s"><span data-k="clicked">{{ c.clicked }}</span> people</div></div>
+    <div class="cd-kpi" style="--accent:#e5484d;"><div class="l">Failed</div><div class="v" data-k="failed">{{ c.failed }}</div><div class="s">{{ c.fail_rate }}% of processed · bounces excluded from future sends</div></div>
+</div>
+
+<div class="cd-grid">
+    <section class="ui-card">
+        <h3 class="cd-h">Engagement funnel</h3>
+        <div class="cd-funnel">
+            <div class="cd-fr"><span class="lab">Recipients</span><div class="track"><div class="fill" style="width:100%;background:#7c3aed;"></div></div><span class="num"><b>{{ c.total }}</b></span></div>
+            <div class="cd-fr"><span class="lab">Delivered</span><div class="track"><div class="fill" style="width:{% widthratio c.sent c.total 100 %}%;background:#6366f1;"></div></div><span class="num"><b>{{ c.sent }}</b> · {% widthratio c.sent c.total 100 %}%</span></div>
+            <div class="cd-fr"><span class="lab">Opened</span><div class="track"><div class="fill" style="width:{% widthratio c.opened c.total 100 %}%;background:#00b894;"></div></div><span class="num"><b>{{ c.opened }}</b> · {{ c.open_rate }}%</span></div>
+            <div class="cd-fr"><span class="lab">Clicked</span><div class="track"><div class="fill" style="width:{% widthratio c.clicked c.total 100 %}%;background:#257de0;"></div></div><span class="num"><b>{{ c.clicked }}</b> · {{ c.click_rate }}%</span></div>
+        </div>
+        <p class="ui-hint" style="margin:12px 0 0;">Rates are out of delivered emails. Automatic hits from mail security scanners and bounce notices are not counted.</p>
+
+        {% if timeline %}
+        <h3 class="cd-h" style="margin-top:20px;">Activity by hour <span class="ui-muted" style="font-weight:500;font-size:12px;">IST</span></h3>
+        <svg class="cd-chart" id="cdChart" role="img" aria-label="Emails sent and first opens per hour"></svg>
+        <div class="cd-legend"><span><i style="background:#6366f1;"></i>Sent</span><span><i style="background:#00b894;"></i>First opens</span></div>
+        {{ timeline|json_script:"cdTimeline" }}
+        {% endif %}
+    </section>
+
+    <div style="display:grid;gap:16px;align-content:start;">
+        <section class="ui-card">
+            <h3 class="cd-h">🔗 Links clicked</h3>
+            {% if links %}<ul class="cd-list">{% for u, n in links %}<li><span title="{{ u }}">{{ u|cut:'https://'|cut:'http://' }}</span><b>{{ n }}</b></li>{% endfor %}</ul>
+            {% else %}<p class="cd-empty-s">No link clicks yet.</p>{% endif %}
+        </section>
+        <section class="ui-card">
+            <h3 class="cd-h">⚠️ Why emails failed</h3>
+            {% if reasons %}<ul class="cd-list">{% for r, n in reasons %}<li><span title="{{ r }}">{{ r }}</span><b>{{ n }}</b></li>{% endfor %}</ul>
+            <p class="ui-hint" style="margin:10px 0 0;">Bounced addresses are blocked automatically, so they never get mailed again.</p>
+            {% else %}<p class="cd-empty-s">No failures — every processed email was accepted.</p>{% endif %}
+        </section>
+    </div>
+</div>
+
+<section class="ui-card">
+    <div class="cp-bar">
+        <h3 class="cd-h" style="margin:0 8px 0 0;">Recipients</h3>
+        <nav class="ui-seg" aria-label="Filter recipients">
+            {% for k, label, n in tabs %}<a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}show={{ k }}" class="{% if tab == k %}on{% endif %}">{{ label }} <span class="n">{{ n }}</span></a>{% endfor %}
+        </nav>
+    </div>
+    {% if page.object_list %}
+    <div class="ui-table-wrap">
+    <table class="ui-table">
+        {% if is_pending_tab %}
+        <thead><tr><th>Lead</th><th>Email</th><th style="width:200px;">Location</th><th style="width:140px;">Status</th></tr></thead>
+        <tbody>{% for p in page.object_list %}
+            <tr><td class="cd-who"><a href="{% url 'lead_detail' p.id %}"><b>{{ p.name|truncatechars:48 }}</b></a></td><td>{{ p.email }}</td><td class="ui-muted">{{ p.city|default:"—" }}{% if p.state and p.state != p.city %}, {{ p.state }}{% endif %}</td>
+                <td><span class="st pending">{% if c.status == 'cancelled' %}Not sent{% else %}Waiting{% endif %}</span></td></tr>
+        {% endfor %}</tbody>
+        {% else %}
+        <thead><tr><th>Recipient</th><th>Email</th><th style="width:150px;">Status</th><th style="width:110px;">Opens</th><th style="width:110px;">Clicks</th><th style="width:150px;">Sent (IST)</th><th style="width:80px;"></th></tr></thead>
+        <tbody>{% for l in page.object_list %}
+            <tr>
+                <td class="cd-who">{% if l.place_id %}<a href="{% url 'lead_detail' l.place_id %}"><b>{{ l.display|truncatechars:40 }}</b></a>{% else %}<b>{{ l.display|truncatechars:40 }}</b>{% endif %}{% if l.place.city %}<small>{{ l.place.city }}</small>{% endif %}</td>
+                <td>{{ l.to_email }}</td>
+                <td><span class="st {{ l.state }}" {% if l.error_message %}title="{{ l.error_message }}"{% endif %}>{{ l.state|capfirst }}</span>{% if l.status == 'failed' %}<div class="cp-pn">{{ l.error_message|cut:'Bounced: '|truncatechars:30 }}</div>{% endif %}</td>
+                <td>{% if l.opened_count %}<b style="color:#059669;">👁 {{ l.opened_count }}×</b><div class="cp-pn">{{ l.opened_at|date:'d M, h:i A' }}</div>{% else %}<span class="ui-muted">—</span>{% endif %}</td>
+                <td>{% if l.clicked_count %}<b style="color:#257de0;">🔗 {{ l.clicked_count }}×</b>{% else %}<span class="ui-muted">—</span>{% endif %}</td>
+                <td class="cp-when"><b>{{ l.sent_at|default:l.created_at|date:'d M, h:i A' }}</b></td>
+                <td style="text-align:right;"><a class="ui-btn sm" href="{% url 'email_log_detail' l.id %}">View</a></td>
+            </tr>
+        {% endfor %}</tbody>
+        {% endif %}
+    </table>
+    </div>
+    {% if page.paginator.num_pages > 1 %}
+    <nav class="ui-pager" aria-label="Pages" style="margin-top:14px;">
+        <a href="?{% if qs %}{{ qs }}&{% endif %}page={% if page.has_previous %}{{ page.previous_page_number }}{% else %}1{% endif %}" class="{% if not page.has_previous %}off{% endif %}" aria-label="Previous page">‹</a>
+        <span class="cur">{{ page.number }} / {{ page.paginator.num_pages }}</span>
+        <a href="?{% if qs %}{{ qs }}&{% endif %}page={% if page.has_next %}{{ page.next_page_number }}{% else %}{{ page.number }}{% endif %}" class="{% if not page.has_next %}off{% endif %}" aria-label="Next page">›</a>
+    </nav>
+    {% endif %}
+    {% else %}
+    <p class="cd-empty-s" style="padding:24px 0;text-align:center;">{% if tab == 'pending' %}Nothing waiting — every recipient has been processed.{% elif tab %}No recipients in this group yet.{% else %}No emails sent yet{% if c.status == 'scheduled' %} — the campaign starts {{ c.scheduled_for|date:'d M, h:i A' }} IST{% endif %}.{% endif %}</p>
+    {% endif %}
+</section>
+</div>
+
+<script>
+(() => {
+    const el = document.getElementById('cdTimeline'), svg = document.getElementById('cdChart');
+    if (!el || !svg) return;
+    const data = JSON.parse(el.textContent);
+    const W = svg.clientWidth || 600, H = 170, pad = { l: 30, r: 8, t: 10, b: 24 };
+    const max = Math.max(1, ...data.map(d => Math.max(d.sent, d.opened)));
+    const bw = (W - pad.l - pad.r) / data.length;
+    const y = v => H - pad.b - (H - pad.t - pad.b) * v / max;
+    const ns = 'http://www.w3.org/2000/svg';
+    const add = (tag, attrs, text) => { const n = document.createElementNS(ns, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; svg.appendChild(n); return n; };
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    [0, Math.round(max / 2), max].forEach(v => {
+        add('line', { x1: pad.l, x2: W - pad.r, y1: y(v), y2: y(v), stroke: 'currentColor', 'stroke-opacity': .1 });
+        add('text', { x: pad.l - 6, y: y(v) + 3, 'text-anchor': 'end' }, v);
+    });
+    const gap = Math.min(4, bw * .2), half = Math.max(2, (bw - gap) / 2 - 1);
+    data.forEach((d, i) => {
+        const x = pad.l + i * bw + gap / 2;
+        const tip = `${d.label}: ${d.sent} sent, ${d.opened} first opens`;
+        const r1 = add('rect', { x, y: y(d.sent), width: half, height: H - pad.b - y(d.sent), rx: 2, fill: '#6366f1' });
+        r1.appendChild(Object.assign(document.createElementNS(ns, 'title'), { textContent: tip }));
+        const r2 = add('rect', { x: x + half + 2, y: y(d.opened), width: half, height: H - pad.b - y(d.opened), rx: 2, fill: '#00b894' });
+        r2.appendChild(Object.assign(document.createElementNS(ns, 'title'), { textContent: tip }));
+        const every = Math.ceil(data.length / 8);
+        if (i % every === 0) add('text', { x: x + bw / 2 - gap / 2, y: H - 6, 'text-anchor': 'middle' }, d.label.slice(7));
+    });
+})();
+</script>
+{% include 'scraper/campaigns/_live.html' %}
+{% endblock %}

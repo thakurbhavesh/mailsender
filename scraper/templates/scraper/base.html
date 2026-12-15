@@ -885,6 +885,9 @@
             <a href="{% url 'compose_bulk' %}" class="sb-item {% if 'compose' in request.resolver_match.url_name %}active{% endif %}">
                 <span class="ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></span> Leads &amp; Send
             </a>
+            <a href="{% url 'campaign_list' %}" class="sb-item {% if 'campaign' in request.resolver_match.url_name %}active{% endif %}">
+                <span class="ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg></span> Campaigns
+            </a>
             <a href="{% url 'email_history' %}" class="sb-item {% if 'history' in request.resolver_match.url_name or 'log' in request.resolver_match.url_name %}active{% endif %}">
                 <span class="ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></span> Email History
             </a>
@@ -965,6 +968,7 @@
                     <a href="{% url 'email_dashboard' %}" class="{% if request.resolver_match.url_name == 'email_dashboard' %}active{% endif %}">Email Dashboard</a>
                     <a href="{% url 'email_analyze' %}" class="{% if request.resolver_match.url_name == 'email_analyze' %}active{% endif %}">Analyze Website</a>
                     <a href="{% url 'compose_bulk' %}" class="{% if 'compose' in request.resolver_match.url_name %}active{% endif %}">Compose & Send</a>
+                    <a href="{% url 'campaign_list' %}" class="{% if 'campaign' in request.resolver_match.url_name %}active{% endif %}">Campaigns</a>
                     <a href="{% url 'sequences_list' %}" class="{% if 'sequence' in request.resolver_match.url_name or 'step' in request.resolver_match.url_name %}active{% endif %}">Drip Sequences</a>
                     <a href="{% url 'social_outreach' %}" class="{% if 'social' in request.resolver_match.url_name %}active{% endif %}">Social Outreach</a>
                     <a href="{% url 'whatsapp_bulk' %}" class="{% if request.resolver_match.url_name == 'whatsapp_bulk' %}active{% endif %}">WhatsApp Bulk</a>
