@@ -92,59 +92,122 @@ def campaign_list(request):
     })
 
 
-RECIPIENT_TABS = [('', 'All'), ('delivered', 'Delivered'), ('opened', 'Opened'), ('clicked', 'Clicked'),
-                  ('failed', 'Failed'), ('pending', 'Not sent yet')]
+RECIPIENT_TABS = [('', 'All'), ('delivered', 'Delivered'), ('opened', 'Opened'), ('unopened', 'Not opened'),
+                  ('clicked', 'Clicked'), ('failed', 'Failed'), ('pending', 'Not sent yet')]
+RECIPIENT_SORTS = [('newest', 'Latest sent first'), ('oldest', 'First sent first'), ('opens', 'Most opens'),
+                   ('clicks', 'Most clicks'), ('name', 'Name A–Z')]
+FREE_MAIL = ('gmail.com', 'yahoo.com', 'yahoo.co.in', 'hotmail.com', 'outlook.com', 'rediffmail.com', 'icloud.com')
+
+
+def _recipient_filters(params):
+    g = lambda k: (params.get(k) or '').strip()
+    f = {'show': g('show'), 'q': g('q'), 'city': g('city'), 'mail': g('mail'), 'reason': g('reason'),
+         'sort': g('sort') or 'newest'}
+    if f['show'] not in dict(RECIPIENT_TABS):
+        f['show'] = ''
+    if f['sort'] not in dict(RECIPIENT_SORTS):
+        f['sort'] = 'newest'
+    return f
+
+
+def _mail_q(prefix, kind):
+    """Q for free-mail (gmail etc.) vs business-domain addresses."""
+    q = Q()
+    for d in FREE_MAIL:
+        q |= Q(**{prefix + '__iendswith': '@' + d})
+    return q if kind == 'free' else ~q
+
+
+def _filter_logs(c, f):
+    logs = EmailLog.objects.filter(campaign=c).select_related('place')
+    show = f['show']
+    if show == 'delivered':
+        logs = logs.filter(status='sent')
+    elif show == 'opened':
+        logs = logs.filter(status='sent', opened_count__gt=0)
+    elif show == 'unopened':
+        logs = logs.filter(status='sent', opened_count=0)
+    elif show == 'clicked':
+        logs = logs.filter(status='sent', clicked_count__gt=0)
+    elif show == 'failed':
+        logs = logs.filter(status='failed')
+    if f['q']:
+        logs = logs.filter(Q(to_email__icontains=f['q']) | Q(to_name__icontains=f['q']))
+    if f['city']:
+        logs = logs.filter(place__city__iexact=f['city'])
+    if f['mail'] in ('free', 'business'):
+        logs = logs.filter(_mail_q('to_email', f['mail']))
+    if f['reason']:
+        logs = logs.filter(status='failed', error_message__icontains=f['reason'])
+    order = {'oldest': ['sent_at', 'id'], 'opens': ['-opened_count', '-sent_at'], 'clicks': ['-clicked_count', '-sent_at'],
+             'name': ['to_name', 'to_email']}.get(f['sort'], ['-sent_at', '-id'])
+    return logs.order_by(*order)
+
+
+def _state(l):
+    return ('bounced' if l.bounced else 'failed' if l.status == 'failed' else 'sending' if l.status == 'queued'
+            else 'clicked' if l.clicked_count else 'opened' if l.opened_count else 'delivered')
+
+
+def _pending_places(c, f):
+    sent_ids = set(EmailLog.objects.filter(campaign=c).values_list('place_id', flat=True))
+    ids = [pid for pid in c.place_ids if pid not in sent_ids]
+    places = Place.objects.filter(id__in=ids)
+    if f['q']:
+        places = places.filter(Q(name__icontains=f['q']) | Q(email__icontains=f['q']))
+    if f['city']:
+        places = places.filter(city__iexact=f['city'])
+    if f['mail'] in ('free', 'business'):
+        places = places.filter(_mail_q('email', f['mail']))
+    return places.order_by('name').only('id', 'name', 'email', 'city', 'state')
+
+
+def _timeline(c):
+    """Sends and first opens over time (IST). 10-minute buckets for short runs, hours for longer ones."""
+    if not c.started_at:
+        return [], ''
+    end = timezone.localtime(c.finished_at or timezone.now())
+    start = timezone.localtime(c.started_at)
+    span = (end - start).total_seconds()
+    step = 600 if span <= 3 * 3600 else 3600
+    start = start.replace(second=0, microsecond=0, minute=(start.minute // 10) * 10 if step == 600 else 0)
+    n = min(int((end - start).total_seconds() // step) + 1, 48)
+    # Opens keep coming after sending ends: stretch the window to include them (still capped).
+    rows = list(EmailLog.objects.filter(campaign=c).values_list('sent_at', 'opened_at'))
+    last_open = max((timezone.localtime(o) for _, o in rows if o), default=None)
+    if last_open:
+        n = min(max(n, int((last_open - start).total_seconds() // step) + 1), 48)
+    sends, opens = [0] * n, [0] * n
+    for sent_at, opened_at in rows:
+        for arr, t in ((sends, sent_at), (opens, opened_at)):
+            if t:
+                k = int((timezone.localtime(t) - start).total_seconds() // step)
+                if 0 <= k < n:
+                    arr[k] += 1
+    fmt = '%d %b %H:%M'
+    return ([{'label': (start + timedelta(seconds=step * k)).strftime(fmt), 'sent': sends[k], 'opened': opens[k]}
+             for k in range(n)], 'per 10 minutes' if step == 600 else 'per hour')
 
 
 def campaign_detail(request, campaign_id):
     c = get_object_or_404(Campaign.objects.select_related('template', 'account', 'created_by'), id=campaign_id)
     _stats([c])
-    logs = EmailLog.objects.filter(campaign=c).select_related('place')
-    tab = request.GET.get('show', '')
-    pending_ids = []
-    if c.pending:
-        sent_ids = set(logs.values_list('place_id', flat=True))
-        pending_ids = [pid for pid in c.place_ids if pid not in sent_ids]
-    tab_counts = {'': c.total, 'delivered': c.sent, 'opened': c.opened, 'clicked': c.clicked,
-                  'failed': c.failed, 'pending': len(pending_ids)}
+    f = _recipient_filters(request.GET)
+    tab = f['show']
+    tab_counts = {'': c.total, 'delivered': c.sent, 'opened': c.opened, 'unopened': c.sent - c.opened,
+                  'clicked': c.clicked, 'failed': c.failed, 'pending': c.pending}
 
     if tab == 'pending':
-        rows = list(Place.objects.filter(id__in=pending_ids[:1000]).only('id', 'name', 'email', 'city', 'state'))
-        page = Paginator(rows, 25).get_page(request.GET.get('page'))
+        page = Paginator(_pending_places(c, f), 25).get_page(request.GET.get('page'))
     else:
-        if tab == 'delivered':
-            logs = logs.filter(status='sent')
-        elif tab == 'opened':
-            logs = logs.filter(status='sent', opened_count__gt=0)
-        elif tab == 'clicked':
-            logs = logs.filter(status='sent', clicked_count__gt=0)
-        elif tab == 'failed':
-            logs = logs.filter(status='failed')
-        else:
-            tab = ''
-        page = Paginator(logs.order_by('-sent_at', '-id'), 25).get_page(request.GET.get('page'))
+        page = Paginator(_filter_logs(c, f), 25).get_page(request.GET.get('page'))
         for l in page.object_list:
             l.display = lead_short_name(l.to_name) if l.to_name else l.to_email.split('@')[0]
-            l.state = ('bounced' if l.bounced else 'failed' if l.status == 'failed' else
-                       'sending' if l.status == 'queued' else 'clicked' if l.clicked_count else
-                       'opened' if l.opened_count else 'delivered')
+            l.state = _state(l)
 
-    # Hour-by-hour activity: sends and first opens, IST.
-    timeline = []
-    if c.started_at:
-        start = timezone.localtime(c.started_at).replace(minute=0, second=0, microsecond=0)
-        end = timezone.localtime(c.finished_at or timezone.now())
-        hours = min(int((end - start).total_seconds() // 3600) + 1, 48)
-        sends = [0] * hours
-        opens = [0] * hours
-        for sent_at, opened_at in logs.model.objects.filter(campaign=c).values_list('sent_at', 'opened_at'):
-            for arr, t in ((sends, sent_at), (opens, opened_at)):
-                if t:
-                    i = int((timezone.localtime(t) - start).total_seconds() // 3600)
-                    if 0 <= i < hours:
-                        arr[i] += 1
-        timeline = [{'label': (start + timedelta(hours=i)).strftime('%d %b %H:00'), 'sent': sends[i],
-                     'opened': opens[i]} for i in range(hours)]
+    cities = (Place.objects.filter(id__in=c.place_ids).exclude(city='').exclude(city__isnull=True)
+              .values('city').annotate(n=Count('id')).order_by('-n', 'city')[:60])
+    timeline, bucket = _timeline(c)
 
     # Which links people clicked.
     links = {}
@@ -157,7 +220,7 @@ def campaign_detail(request, campaign_id):
 
     # Why emails failed.
     reasons = {}
-    for msg in logs.model.objects.filter(campaign=c, status='failed').values_list('error_message', flat=True):
+    for msg in EmailLog.objects.filter(campaign=c, status='failed').values_list('error_message', flat=True):
         r = (msg or 'Unknown error').replace('Bounced: ', '')[:60]
         reasons[r] = reasons.get(r, 0) + 1
     reasons = sorted(reasons.items(), key=lambda x: -x[1])[:5]
@@ -166,9 +229,12 @@ def campaign_detail(request, campaign_id):
     params.pop('page', None)
     tab_params = params.copy()
     tab_params.pop('show', None)
+    tab_params.pop('reason', None)
+    narrowed = any(f[k] for k in ('q', 'city', 'mail', 'reason'))
     return render(request, 'scraper/campaigns/detail.html', {
-        'c': c, 'page': page, 'tab': tab, 'is_pending_tab': tab == 'pending',
+        'c': c, 'page': page, 'tab': tab, 'is_pending_tab': tab == 'pending', 'f': f, 'narrowed': narrowed,
         'tabs': [(k, label, tab_counts[k]) for k, label in RECIPIENT_TABS],
+        'sorts': RECIPIENT_SORTS, 'cities': cities, 'bucket': bucket,
         'qs': params.urlencode(), 'tab_qs': tab_params.urlencode(), 'timeline': timeline,
         'links': links, 'reasons': reasons,
         'eta_minutes': max(1, -(-c.pending * (c.throttle + 1) // 60)) if c.pending else 0,
@@ -233,3 +299,30 @@ def campaign_rename(request, campaign_id):
         Campaign.objects.filter(id=c.id).update(name=name)
         messages.success(request, 'Campaign renamed.')
     return _back(request, c)
+
+
+def campaign_export(request, campaign_id):
+    """CSV of the recipients as currently filtered on the report page."""
+    import csv
+    from django.http import HttpResponse
+    c = get_object_or_404(Campaign, id=campaign_id)
+    f = _recipient_filters(request.GET)
+    resp = HttpResponse(content_type='text/csv; charset=utf-8')
+    safe = ''.join(ch if ch.isalnum() else '-' for ch in c.name)[:50].strip('-') or 'campaign'
+    resp['Content-Disposition'] = f'attachment; filename="{safe}-{f["show"] or "all"}.csv"'
+    resp.write('\ufeff')                    # Excel opens UTF-8 correctly with a BOM
+    w = csv.writer(resp)
+    tsv = lambda t: timezone.localtime(t).strftime('%Y-%m-%d %H:%M') if t else ''
+    if f['show'] == 'pending':
+        w.writerow(['Lead', 'Email', 'City', 'State', 'Status'])
+        for p in _pending_places(c, f):
+            w.writerow([p.name, p.email, p.city or '', p.state or '', 'Not sent yet'])
+        return resp
+    w.writerow(['Lead', 'Email', 'City', 'Status', 'Reason', 'Opens', 'First opened (IST)', 'Clicks',
+                'Sent (IST)', 'Lead page'])
+    base = request.build_absolute_uri('/')[:-1]
+    for l in _filter_logs(c, f).iterator():
+        w.writerow([l.to_name, l.to_email, l.place.city if l.place else '', _state(l).capitalize(),
+                    (l.error_message or '').replace('Bounced: ', ''), l.opened_count, tsv(l.opened_at),
+                    l.clicked_count, tsv(l.sent_at), f'{base}/lead/{l.place_id}/' if l.place_id else ''])
+    return resp

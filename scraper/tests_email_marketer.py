@@ -702,3 +702,21 @@ class CampaignPageTests(TestCase):
         with mock.patch('scraper.email_service.send_one') as so:
             run_campaign(self.c.id)
         self.assertFalse(so.called)
+
+    def test_recipient_filters_and_export(self):
+        EmailLog.objects.create(campaign=self.c, place=self.ok2, to_email='b@cafe.test', to_name='Zed Cafe',
+                                subject='s', body_html='b', status='failed', error_message='Bounced: Address does not exist',
+                                sent_at=timezone.now())
+        base = f'/email/campaigns/{self.c.id}/'
+        r = self.client.get(base + '?show=unopened')
+        self.assertEqual(r.context['page'].paginator.count, 0)
+        r = self.client.get(base + '?show=failed&reason=Address+does+not+exist')
+        self.assertEqual(r.context['page'].paginator.count, 1)
+        r = self.client.get(base + '?q=zed')
+        self.assertEqual([l.to_email for l in r.context['page'].object_list], ['b@cafe.test'])
+        r = self.client.get(base + '?mail=free')
+        self.assertEqual(r.context['page'].paginator.count, 0)
+        r = self.client.get(base + 'export/?show=failed')
+        body = r.content.decode('utf-8-sig')
+        self.assertIn('b@cafe.test', body)
+        self.assertNotIn('a@cafe.test', body)

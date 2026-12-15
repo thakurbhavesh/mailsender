@@ -98,6 +98,7 @@ urlpatterns = [
     path('email/campaigns/<int:campaign_id>/cancel/', campaign_views.campaign_cancel, name='campaign_cancel'),
     path('email/campaigns/<int:campaign_id>/pause/', campaign_views.campaign_pause, name='campaign_pause'),
     path('email/campaigns/<int:campaign_id>/resume/', campaign_views.campaign_resume, name='campaign_resume'),
+    path('email/campaigns/<int:campaign_id>/export/', campaign_views.campaign_export, name='campaign_export'),
     path('email/campaigns/<int:campaign_id>/rename/', campaign_views.campaign_rename, name='campaign_rename'),
     path('email/history/', history_views.email_history, name='email_history'),
     path('email/history/export/', history_views.history_export, name='email_history_export'),

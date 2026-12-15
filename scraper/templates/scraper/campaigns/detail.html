@@ -44,6 +44,8 @@
     .cd-chart text { font-size:10.5px; fill:var(--text-muted); }
     .cd-list { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
     .cd-list li { display:flex; justify-content:space-between; gap:10px; font-size:13px; padding:8px 10px; border-radius:10px; background:var(--code-bg); }
+    .cd-list li a { color:var(--text); text-decoration:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+    .cd-list li a:hover { color:var(--primary); }
     .cd-list li span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
     .cd-list li b { flex:none; font-variant-numeric:tabular-nums; }
     .cd-empty-s { font-size:13px; color:var(--text-muted); margin:0; }
@@ -54,6 +56,15 @@
     .st.sending, .st.pending { background:#fef3c7; color:#b45309; }
     :root[data-theme="dark"] .st.delivered { background:#064e3b; color:#6ee7b7; } :root[data-theme="dark"] .st.opened { background:#2e1065; color:#c4b5fd; }
     :root[data-theme="dark"] .st.clicked { background:#1e3a5f; color:#93c5fd; } :root[data-theme="dark"] .st.failed, :root[data-theme="dark"] .st.bounced { background:#4c1515; color:#fca5a5; }
+    .cd-filters { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:0 0 12px; }
+    .cd-filters .ui-select { height:38px; font-size:13px; width:auto; min-width:130px; max-width:230px; }
+    .cd-q { flex:1; min-width:200px; max-width:280px; }
+    .cd-q .ui-input { height:38px; }
+    .cd-exp { margin-left:auto; }
+    .cd-chips { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:-2px 0 12px; font-size:12.5px; }
+    .cd-chip { padding:3px 10px; border-radius:999px; background:rgba(99,102,241,.1); color:#4f46e5; font-weight:600; }
+    .cd-clear { font-weight:700; color:var(--primary); text-decoration:none; }
+    .cd-tip { margin:0 0 12px; padding:10px 14px; border-radius:10px; background:rgba(16,185,129,.08); font-size:13px; color:var(--text); }
     .cd-who a, .cd-facts a { text-decoration:none; color:inherit; }
     .cd-who a:hover b, .cd-facts a:hover b { color:var(--primary); }
     .cd-who b { display:block; font-size:13.5px; color:var(--text); }
@@ -123,7 +134,7 @@
         <p class="ui-hint" style="margin:12px 0 0;">Rates are out of delivered emails. Automatic hits from mail security scanners and bounce notices are not counted.</p>
 
         {% if timeline %}
-        <h3 class="cd-h" style="margin-top:20px;">Activity by hour <span class="ui-muted" style="font-weight:500;font-size:12px;">IST</span></h3>
+        <h3 class="cd-h" style="margin-top:20px;">Activity over time <span class="ui-muted" style="font-weight:500;font-size:12px;">{{ bucket }} · IST</span></h3>
         <svg class="cd-chart" id="cdChart" role="img" aria-label="Emails sent and first opens per hour"></svg>
         <div class="cd-legend"><span><i style="background:#6366f1;"></i>Sent</span><span><i style="background:#00b894;"></i>First opens</span></div>
         {{ timeline|json_script:"cdTimeline" }}
@@ -133,25 +144,54 @@
     <div style="display:grid;gap:16px;align-content:start;">
         <section class="ui-card">
             <h3 class="cd-h">🔗 Links clicked</h3>
-            {% if links %}<ul class="cd-list">{% for u, n in links %}<li><span title="{{ u }}">{{ u|cut:'https://'|cut:'http://' }}</span><b>{{ n }}</b></li>{% endfor %}</ul>
+            {% if links %}<ul class="cd-list">{% for u, n in links %}<li><a href="{{ u }}" target="_blank" rel="noopener noreferrer" title="{{ u }}">{{ u|cut:'https://'|cut:'http://' }}</a><b>{{ n }}</b></li>{% endfor %}</ul>
             {% else %}<p class="cd-empty-s">No link clicks yet.</p>{% endif %}
         </section>
         <section class="ui-card">
             <h3 class="cd-h">⚠️ Why emails failed</h3>
-            {% if reasons %}<ul class="cd-list">{% for r, n in reasons %}<li><span title="{{ r }}">{{ r }}</span><b>{{ n }}</b></li>{% endfor %}</ul>
+            {% if reasons %}<ul class="cd-list">{% for r, n in reasons %}<li><a href="?show=failed&reason={{ r|urlencode }}#recipients" title="Show these {{ n }}">{{ r }}</a><b>{{ n }}</b></li>{% endfor %}</ul>
             <p class="ui-hint" style="margin:10px 0 0;">Bounced addresses are blocked automatically, so they never get mailed again.</p>
             {% else %}<p class="cd-empty-s">No failures — every processed email was accepted.</p>{% endif %}
         </section>
     </div>
 </div>
 
-<section class="ui-card">
+<section class="ui-card" id="recipients">
     <div class="cp-bar">
         <h3 class="cd-h" style="margin:0 8px 0 0;">Recipients</h3>
         <nav class="ui-seg" aria-label="Filter recipients">
-            {% for k, label, n in tabs %}<a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}show={{ k }}" class="{% if tab == k %}on{% endif %}">{{ label }} <span class="n">{{ n }}</span></a>{% endfor %}
+            {% for k, label, n in tabs %}<a href="?{% if tab_qs %}{{ tab_qs }}&{% endif %}show={{ k }}#recipients" class="{% if tab == k %}on{% endif %}">{{ label }} <span class="n">{{ n }}</span></a>{% endfor %}
         </nav>
     </div>
+    <form method="get" class="cd-filters" action="#recipients">
+        <input type="hidden" name="show" value="{{ f.show }}">
+        {% if f.reason %}<input type="hidden" name="reason" value="{{ f.reason }}">{% endif %}
+        <label class="ui-search cd-q"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input class="ui-input" type="search" name="q" value="{{ f.q }}" placeholder="Search name or email…" aria-label="Search recipients"></label>
+        <select class="ui-select" name="city" aria-label="City" onchange="this.form.submit()">
+            <option value="">All cities</option>
+            {% for r in cities %}<option value="{{ r.city }}" {% if f.city == r.city %}selected{% endif %}>{{ r.city }} ({{ r.n }})</option>{% endfor %}
+        </select>
+        <select class="ui-select" name="mail" aria-label="Email type" onchange="this.form.submit()">
+            <option value="">All email types</option>
+            <option value="business" {% if f.mail == 'business' %}selected{% endif %}>Company domain (info@company.com)</option>
+            <option value="free" {% if f.mail == 'free' %}selected{% endif %}>Gmail / Yahoo / Outlook</option>
+        </select>
+        {% if not is_pending_tab %}<select class="ui-select" name="sort" aria-label="Sort" onchange="this.form.submit()">
+            {% for k, label in sorts %}<option value="{{ k }}" {% if f.sort == k %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>{% endif %}
+        <button class="ui-btn">Apply</button>
+        <a class="ui-btn cd-exp" href="{% url 'campaign_export' c.id %}?{{ qs }}" title="Download exactly the rows below as CSV">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Export {{ page.paginator.count }} row{{ page.paginator.count|pluralize }}</a>
+    </form>
+    {% if narrowed %}<div class="cd-chips">
+        {% if f.q %}<span class="cd-chip">“{{ f.q }}”</span>{% endif %}{% if f.city %}<span class="cd-chip">📍 {{ f.city }}</span>{% endif %}
+        {% if f.mail %}<span class="cd-chip">{% if f.mail == 'free' %}Gmail / Yahoo / Outlook{% else %}Company domains{% endif %}</span>{% endif %}
+        {% if f.reason %}<span class="cd-chip">⚠ {{ f.reason }}</span>{% endif %}
+        <span class="ui-muted">{{ page.paginator.count }} match{{ page.paginator.count|pluralize:"es" }}</span>
+        <a href="?show={{ f.show }}#recipients" class="cd-clear">Clear filters</a>
+    </div>{% endif %}
+    {% if tab == 'unopened' and page.paginator.count %}<p class="cd-tip">💡 These people got the email but haven't opened it. A short follow-up with a different subject line 3–4 days later usually wins back a good share — export this list or send a new campaign to them.</p>{% endif %}
     {% if page.object_list %}
     <div class="ui-table-wrap">
     <table class="ui-table">
@@ -185,7 +225,7 @@
     </nav>
     {% endif %}
     {% else %}
-    <p class="cd-empty-s" style="padding:24px 0;text-align:center;">{% if tab == 'pending' %}Nothing waiting — every recipient has been processed.{% elif tab %}No recipients in this group yet.{% else %}No emails sent yet{% if c.status == 'scheduled' %} — the campaign starts {{ c.scheduled_for|date:'d M, h:i A' }} IST{% endif %}.{% endif %}</p>
+    <p class="cd-empty-s" style="padding:24px 0;text-align:center;">{% if narrowed %}No recipients match these filters.{% elif tab == 'pending' %}Nothing waiting — every recipient has been processed.{% elif tab %}No recipients in this group yet.{% else %}No emails sent yet{% if c.status == 'scheduled' %} — the campaign starts {{ c.scheduled_for|date:'d M, h:i A' }} IST{% endif %}.{% endif %}</p>
     {% endif %}
 </section>
 </div>
