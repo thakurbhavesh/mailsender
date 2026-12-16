@@ -923,3 +923,70 @@ class AIFeatureTests(TestCase):
         self.assertContains(r, 'What to do this week')
         self.assertContains(self.client.get('/email/dashboard/'), 'Full weekly report')
         self.assertEqual(self.client.post('/email/reports/weekly/refresh/').status_code, 302)
+
+
+class ScannerDetectionTests(TestCase):
+    """Security scanners that click a minute or two later, Apple Mail auto-loads, one IP across companies."""
+    def _log(self, tok, email, minutes_ago=120):
+        return EmailLog.objects.create(to_email=email, subject='s', body_html='b', status='sent', open_token=tok,
+                                       sent_at=timezone.now() - timezone.timedelta(minutes=minutes_ago))
+
+    def _hit(self, kind, tok, ip, ua='Mozilla/5.0 (Windows NT 10.0) Chrome/120', **extra):
+        url = f'/t/o/{tok}.gif' if kind == 'o' else f'/t/c/{tok}/?u=https://thechatnest.com'
+        return self.client.get(url, HTTP_X_REAL_IP=ip, HTTP_USER_AGENT=ua, **extra)
+
+    def test_click_soon_after_sending_without_open_is_scanner(self):
+        log = self._log('s1', 'a@one.test', minutes_ago=2)
+        self._hit('c', 's1', '4.213.146.154')
+        log.refresh_from_db()
+        self.assertEqual((log.opened_count, log.clicked_count, log.bot_hits), (0, 0, 1))
+        self.assertEqual(log.hits.get().bot, 'scanner_click')
+        r = self.client.get(f'/t/c/s1/?u=https://thechatnest.com')
+        self.assertEqual(r['Location'], 'https://thechatnest.com')
+
+    def test_real_click_counts_as_open_too(self):
+        log = self._log('s2', 'b@two.test')
+        self._hit('c', 's2', '49.44.1.1')
+        log.refresh_from_db()
+        self.assertEqual((log.opened_count, log.clicked_count, log.bot_hits), (1, 1, 0))
+        self.assertEqual(log.clicks[0]['ip'], '49.44.1.1')
+
+    def test_apple_mail_auto_load_is_not_an_open(self):
+        log = self._log('s3', 'c@three.test')
+        self._hit('o', 's3', '172.225.220.145', ua='Mozilla/5.0')
+        log.refresh_from_db()
+        self.assertEqual((log.opened_count, log.bot_hits), (0, 1))
+
+    def test_one_ip_on_two_companies_is_a_scanner_and_first_hit_is_taken_back(self):
+        a, b = self._log('s4', 'x@alpha.test'), self._log('s5', 'y@beta.test')
+        self._hit('c', 's4', '103.117.158.1')
+        a.refresh_from_db(); self.assertEqual((a.opened_count, a.clicked_count), (1, 1))
+        self._hit('c', 's5', '103.117.158.1')
+        a.refresh_from_db(); b.refresh_from_db()
+        self.assertEqual((a.opened_count, a.clicked_count, a.clicks, a.bot_hits), (0, 0, [], 1))
+        self.assertEqual((b.opened_count, b.clicked_count, b.bot_hits), (0, 0, 1))
+        self.assertEqual(set(a.hits.values_list('bot', flat=True)), {'shared_ip'})
+
+    def test_gmail_image_proxy_shared_by_many_readers_is_fine(self):
+        a, b = self._log('s6', 'p@gamma.test'), self._log('s7', 'q@delta.test')
+        ua = 'Mozilla/5.0 (Windows NT 5.1; rv:11.0) Gecko Firefox/11.0 (via ggpht.com GoogleImageProxy)'
+        self._hit('o', 's6', '66.249.84.135', ua=ua)
+        self._hit('o', 's7', '66.249.84.135', ua=ua)
+        a.refresh_from_db(); b.refresh_from_db()
+        self.assertEqual((a.opened_count, b.opened_count), (1, 1))
+
+    def test_clean_tracking_fixes_old_scanner_clicks_and_apple_opens(self):
+        from django.core.management import call_command
+        sent = timezone.now() - timezone.timedelta(days=1)
+        clk = EmailLog.objects.create(to_email='d@x.test', subject='s', body_html='b', status='sent', sent_at=sent,
+                                      clicked_count=1, clicks=[{'url': 'u', 'at': (sent + timezone.timedelta(seconds=90)).isoformat()}])
+        mpp = EmailLog.objects.create(to_email='e@x.test', subject='s', body_html='b', status='sent', sent_at=sent,
+                                      opened_count=2, opened_at=sent + timezone.timedelta(minutes=9), user_agent='Mozilla/5.0')
+        real = EmailLog.objects.create(to_email='f@x.test', subject='s', body_html='b', status='sent', sent_at=sent,
+                                       clicked_count=1, clicks=[{'url': 'u', 'at': (sent + timezone.timedelta(hours=3)).isoformat()}])
+        call_command('clean_tracking', stdout=__import__('io').StringIO())
+        for l in (clk, mpp, real):
+            l.refresh_from_db()
+        self.assertEqual((clk.clicked_count, clk.bot_hits), (0, 1))
+        self.assertEqual((mpp.opened_count, mpp.bot_hits), (0, 2))
+        self.assertEqual((real.opened_count, real.clicked_count), (1, 1))

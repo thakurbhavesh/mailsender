@@ -90,7 +90,7 @@
             {% endif %}
             <ol style="display:none;">
             </ol>
-            {% if log.bot_hits %}<p class="ui-hint" style="margin:0 0 6px;">🛡️ {{ log.bot_hits }} automatic hit{{ log.bot_hits|pluralize }} ignored ({% if log.bounced %}viewing the bounce notice{% else %}mail security scanners checking the email within a minute of delivery{% endif %}) — only real people are counted.</p>{% endif %}
+            {% if log.bot_hits %}<p class="ui-hint" style="margin:0 0 6px;">🛡️ {{ log.bot_hits }} automatic hit{{ log.bot_hits|pluralize }} ignored ({% if bot_why %}{{ bot_why }}{% elif log.bounced %}viewing the bounce notice{% else %}mail security scanners and automatic image loading{% endif %}) — only real people are counted.</p>{% endif %}
             <p class="ui-hint" style="margin:0;">Opens count when the recipient's mail app loads images, so some opens are missed and some apps (Apple Mail) open every message automatically.</p>
         </section>
 

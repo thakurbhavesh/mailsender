@@ -1199,3 +1199,17 @@ class WeeklyReport(models.Model):
 
     def __str__(self):
         return f'Week of {self.week_start}'
+
+
+class TrackHit(models.Model):
+    """One open-pixel load or link click, with who made it. Lets us tell people from mail scanners."""
+    log = models.ForeignKey(EmailLog, on_delete=models.CASCADE, related_name='hits')
+    kind = models.CharField(max_length=1, choices=[('o', 'Open'), ('c', 'Click')])
+    ip = models.CharField(max_length=45, blank=True, default='', db_index=True)
+    ua = models.CharField(max_length=300, blank=True, default='')
+    at = models.DateTimeField(default=timezone.now, db_index=True)
+    bot = models.CharField(max_length=20, blank=True, default='')       # '' = a person, else the reason
+    implied_open = models.BooleanField(default=False)                     # a click that also counted as the open
+
+    class Meta:
+        ordering = ['-at']

@@ -719,7 +719,11 @@ def log_detail(request, log_id):
     log = get_object_or_404(EmailLog, id=log_id)
     from .ai_features import INTENTS
     label = ' '.join(reversed(INTENTS.get(log.reply_intent, ('Reply', '💬'))))
-    return render(request, 'scraper/email_log_detail.html', {'log': log, 'intent_label': label})
+    from collections import Counter
+    from .email_tracking import BOT_LABELS
+    why = Counter(h.bot for h in log.hits.exclude(bot=''))
+    bot_why = '; '.join(f'{n}× {BOT_LABELS.get(k, k)}' for k, n in why.most_common())
+    return render(request, 'scraper/email_log_detail.html', {'log': log, 'intent_label': label, 'bot_why': bot_why})
 
 
 def template_preview(request, template_id):
