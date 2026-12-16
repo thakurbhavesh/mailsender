@@ -153,6 +153,8 @@ def deliver(account, place, subject, body, template=None, enrollment=None, campa
         if template and template.pk:
             template.times_used += 1
             template.save(update_fields=['times_used'])
+        # A lead that got an email is no longer "New" in the pipeline (every lead row with this address).
+        Place.objects.filter(email__iexact=place.email, lead_status='new').update(lead_status='contacted')
     else:
         log.status = 'failed'
         log.error_message = err

@@ -1112,3 +1112,19 @@ class CampaignAIAutopilotTests(TestCase):
             r = analyze(self.c, refresh=True)
         self.assertEqual(r['good'], ['Clean list.'])
         self.assertIn('too close to call', r['improve'][0])
+
+
+class LeadStageOnSendTests(TestCase):
+    def test_sent_email_moves_lead_from_new_to_contacted(self):
+        from unittest import mock
+        from . import email_service as es
+        from .models import EmailAccount
+        job = ScrapeJob.objects.create(search_term='t')
+        a = Place.objects.create(job=job, unique_key='a', name='A', email='x@co.test')
+        b = Place.objects.create(job=job, unique_key='b', name='A dup', email='X@co.test')
+        c = Place.objects.create(job=job, unique_key='c', name='Hot', email='x@co.test', lead_status='interested')
+        acc = EmailAccount.objects.create(name='S', email='s@example.com', app_password='x' * 16)
+        with mock.patch.object(es, '_send_via_smtp', return_value=(True, '', False)):
+            es.deliver(acc, a, 'Hi', '<p>b</p>')
+        stages = dict(Place.objects.values_list('unique_key', 'lead_status'))
+        self.assertEqual(stages, {'a': 'contacted', 'b': 'contacted', 'c': 'interested'})
