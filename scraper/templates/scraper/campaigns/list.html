@@ -15,6 +15,7 @@
     {% if any_active %}<span class="cp-live" title="Progress updates every 8 seconds"><i></i>Live</span>{% endif %}
     <a href="{% url 'campaign_compare' %}" class="ui-btn cp-new">📊 Compare &amp; leaderboards</a>
     <a href="{% url 'email_weekly_report' %}" class="ui-btn cp-new">✨ Weekly AI report</a>
+    <a href="{% url 'email_autopilot' %}" class="ui-btn cp-new" style="border-color:#6366f1;color:#4338ca;font-weight:700;">🤖 Campaign with AI</a>
     <a href="{% url 'compose_bulk' %}" class="ui-btn primary" style="height:42px;">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>New campaign</a>
 </div>

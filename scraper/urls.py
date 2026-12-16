@@ -3,7 +3,7 @@ from . import (
     views, email_views, ai_views, calling_views, import_views, analytics_views,
     extra_views, shift_views, sse_views, report_views,
     email_tracking, sequence_views, calendar_views, sync_api, lead_views,
-    social_views, marketer_views, assistant, history_views, campaign_views,
+    social_views, marketer_views, assistant, history_views, campaign_views, autopilot_views,
 )
 
 urlpatterns = [
@@ -105,6 +105,14 @@ urlpatterns = [
     path('email/campaigns/<int:campaign_id>/resume/', campaign_views.campaign_resume, name='campaign_resume'),
     path('email/campaigns/<int:campaign_id>/follow-up/', campaign_views.campaign_followup, name='campaign_followup'),
     path('email/campaigns/compare/', campaign_views.campaign_compare, name='campaign_compare'),
+    path('email/campaigns/<int:campaign_id>/ai/', autopilot_views.campaign_ai_review, name='campaign_ai_review'),
+    path('email/campaigns/<int:campaign_id>/ai/template/', autopilot_views.campaign_ai_template, name='campaign_ai_template'),
+    path('email/autopilot/', autopilot_views.autopilot_page, name='email_autopilot'),
+    path('email/autopilot/save/', autopilot_views.autopilot_save, name='email_autopilot_save'),
+    path('email/autopilot/resume/', autopilot_views.autopilot_resume, name='email_autopilot_resume'),
+    path('email/autopilot/plan/', autopilot_views.autopilot_plan_now, name='email_autopilot_plan'),
+    path('email/autopilot/plans/<int:plan_id>/approve/', autopilot_views.plan_approve, name='email_plan_approve'),
+    path('email/autopilot/plans/<int:plan_id>/skip/', autopilot_views.plan_skip, name='email_plan_skip'),
     path('email/campaigns/<int:campaign_id>/export/', campaign_views.campaign_export, name='campaign_export'),
     path('email/campaigns/<int:campaign_id>/rename/', campaign_views.campaign_rename, name='campaign_rename'),
     path('email/history/', history_views.email_history, name='email_history'),

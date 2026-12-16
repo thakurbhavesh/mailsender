@@ -108,6 +108,14 @@ class Command(BaseCommand):
                     build()
                     self.stdout.write('weekly report built')
 
+            try:
+                from scraper.autopilot import tick
+                planned = tick()
+                if planned:
+                    self.stdout.write('autopilot planned=%d' % len(planned))
+            except Exception as e:             # never let planning block the senders below
+                self.stderr.write('autopilot error: %s' % e)
+
             from scraper.email_service import process_campaigns
             ran = process_campaigns()
             if ran:

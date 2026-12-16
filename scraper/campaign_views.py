@@ -226,8 +226,17 @@ def campaign_detail(request, campaign_id):
                             'rate': _rate(rows.get(v, {}).get('o', 0), rows.get(v, {}).get('n', 0))} for v in 'AB'],
               'winner': c.ab_winner, 'decide_at': c.ab_decide_at, 'split_only': c.ab_test_count >= c.total}
         if not ab['winner'] and ab['split_only'] and c.status in ('sent', 'cancelled'):
+            from .campaign_ai import ab_verdict
             a, b = ab['variants']
-            ab['leader'] = 'A' if a['rate'] >= b['rate'] else 'B'
+            ab['leader'] = ab_verdict(a['sent'], a['opened'], b['sent'], b['opened'])
+            ab['too_close'] = not ab['leader']
+        # Show subjects the way recipients saw them (merge fields filled with a real lead).
+        sample = Place.objects.filter(id__in=c.place_ids[:1]).first()
+        if sample:
+            from .models import lead_context
+            ctx = lead_context(sample)
+            for v in ab['variants']:
+                v['shown'] = re.sub(r'\{\{\s*(\w+)\s*\}\}', lambda m: str(ctx.get(m.group(1), m.group(0))), v['subject'])
     from .ai_features import INTENTS
     segments = _followup_segments(c)
     from .models import EmailAccount, EmailTemplate

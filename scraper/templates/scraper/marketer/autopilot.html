@@ -1,0 +1,147 @@
+{% extends 'scraper/base.html' %}
+{% block title %}Campaign with AI — LeadHunt{% endblock %}
+{% block heading %}<span class="ui-h-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4M9 14h.01M15 14h.01"/></svg></span>Campaign with AI{% endblock %}
+{% block subheading %}AI picks the leads, template, subject test and send time every weekday — you stay in control{% endblock %}
+{% block content %}
+{% include 'scraper/_ui.html' %}
+<style>
+    .ap-hero { display:flex; gap:18px; align-items:center; justify-content:space-between; flex-wrap:wrap; padding:18px 22px; border-radius:18px; color:#fff; margin-bottom:16px;
+        background:linear-gradient(135deg,#6366f1,#4338ca); }
+    .ap-hero.off { background:linear-gradient(135deg,#64748b,#334155); }
+    .ap-hero h2 { margin:0; font-size:18px; } .ap-hero p { margin:4px 0 0; font-size:13.5px; opacity:.9; }
+    .ap-hero .ui-btn { background:#fff; color:#4338ca; border:0; font-weight:700; }
+    .ap-warn { padding:12px 16px; border-radius:12px; background:#fef3c7; color:#92400e; font-size:13.5px; margin-bottom:16px; display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+    .ap-grid { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr); gap:16px; align-items:start; }
+    @media (max-width:1100px) { .ap-grid { grid-template-columns:1fr; } }
+    .ap-h { font-size:15px; font-weight:800; margin:0 0 12px; display:flex; gap:8px; align-items:center; }
+    .ap-plan { border:1.5px solid var(--border); border-radius:16px; padding:16px 18px; margin-bottom:12px; }
+    .ap-plan.pending { border-color:#6366f1; box-shadow:0 0 0 4px rgba(99,102,241,.08); }
+    .ap-plan .top { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; flex-wrap:wrap; }
+    .ap-plan .t { font-weight:800; font-size:15px; }
+    .ap-pill { display:inline-block; font-size:11.5px; font-weight:800; padding:3px 9px; border-radius:999px; background:var(--code-bg); }
+    .ap-pill.pending { background:#eef2ff; color:#4338ca; } .ap-pill.approved { background:#dcfce7; color:#15803d; }
+    .ap-pill.skipped, .ap-pill.expired { background:#f1f5f9; color:#64748b; } .ap-pill.failed { background:#fee2e2; color:#b91c1c; }
+    .ap-facts { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:13px; color:var(--text-muted); margin:8px 0 10px; } .ap-facts b { color:var(--text); }
+    .ap-why { margin:0 0 12px; padding-left:18px; font-size:13px; line-height:1.55; display:grid; gap:3px; }
+    .ap-edit { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px; }
+    @media (max-width:700px) { .ap-edit { grid-template-columns:1fr; } }
+    .ap-edit label { font-size:12px; font-weight:700; color:var(--text-muted); display:grid; gap:4px; }
+    .ap-edit .full { grid-column:1/-1; }
+    .ap-btns { display:flex; gap:8px; flex-wrap:wrap; }
+    .ap-set label.row { display:flex; gap:10px; align-items:flex-start; padding:10px 0; border-bottom:1px solid var(--border); font-size:13.5px; cursor:pointer; }
+    .ap-set label.row:last-of-type { border-bottom:0; }
+    .ap-set label.row small { display:block; color:var(--text-muted); font-size:12px; margin-top:2px; }
+    .ap-set input[type=checkbox] { width:18px; height:18px; margin-top:1px; accent-color:#6366f1; flex:none; }
+    .ap-set .f { display:grid; gap:4px; font-size:12px; font-weight:700; color:var(--text-muted); margin-bottom:10px; }
+    .ap-mode { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
+    .ap-mode label { border:1.5px solid var(--border); border-radius:12px; padding:10px 12px; cursor:pointer; font-size:13px; }
+    .ap-mode label:has(input:checked) { border-color:#6366f1; background:rgba(99,102,241,.06); }
+    .ap-mode input { accent-color:#6366f1; } .ap-mode small { display:block; color:var(--text-muted); font-size:11.5px; margin-top:3px; }
+    .ap-see li { font-size:13px; line-height:1.5; margin-bottom:6px; }
+    .ap-hist td, .ap-hist th { font-size:13px; }
+</style>
+
+<div class="ap-hero {% if not ap.enabled %}off{% endif %}">
+    <div>
+        <h2>{% if ap.enabled %}🤖 Autopilot is on · {{ ap.get_mode_display }}{% else %}🤖 Autopilot is off{% endif %}</h2>
+        <p>{% if ap.enabled %}Plans up to <b>{{ ap.daily_limit }}</b> emails each {% if ap.skip_weekends %}weekday{% else %}day{% endif %} at 7 AM{% if ap.mode == 'approve' %} and waits for your approval{% else %} and schedules them itself{% endif %}.
+           {% else %}Turn it on below, or click “Plan now” to see what the AI would send — nothing goes out without your approval.{% endif %}</p>
+    </div>
+    <form method="post" action="{% url 'email_autopilot_plan' %}" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Planning…';">{% csrf_token %}
+        <button class="ui-btn" title="Make the plan for {{ next_day|date:'D d M' }} now">✨ Plan now</button></form>
+</div>
+
+{% if ap.paused_reason %}<div class="ap-warn"><span>⏸ <b>Autopilot paused:</b> {{ ap.paused_reason }}</span>
+    <form method="post" action="{% url 'email_autopilot_resume' %}">{% csrf_token %}<button class="ui-btn sm">Resume</button></form></div>{% endif %}
+
+<div class="ap-grid">
+<div>
+    <section class="ui-card">
+        <h3 class="ap-h">📅 Plans · next send {{ next_day|date:'D d M' }}</h3>
+        {% for p in today %}
+        <div class="ap-plan {{ p.status }}">
+            <div class="top">
+                <div class="t">{% if p.kind == 'followup' %}↩ {% endif %}{{ p.title }}</div>
+                <span class="ap-pill {{ p.status }}">{{ p.get_status_display }}</span>
+            </div>
+            <div class="ap-facts">
+                <span>👥 <b>{{ p.count }}</b> {{ p.audience }}</span>
+                <span>📄 <b>{{ p.template.name|default:"—" }}</b></span>
+                <span>🕙 <b>{{ p.scheduled_for|date:'D d M, h:i A' }}</b> IST</span>
+                {% if p.subject_b %}<span>🆎 subject test</span>{% endif %}
+                {% if p.personalize %}<span>✨ personal first line</span>{% endif %}
+            </div>
+            <ul class="ap-why">{% for w in p.why %}<li>{{ w }}</li>{% endfor %}</ul>
+            {% if p.status == 'pending' %}
+            <form method="post" action="{% url 'email_plan_approve' p.id %}">{% csrf_token %}
+                <details style="margin-bottom:12px;"><summary style="cursor:pointer;font-size:13px;font-weight:700;color:var(--primary);">✎ Change before approving</summary>
+                <div class="ap-edit" style="margin-top:10px;">
+                    <label class="full">Campaign name<input class="ui-input" name="name" value="{{ p.title }}" maxlength="160"></label>
+                    <label>Template<select class="ui-select" name="template_id">{% for t in templates %}<option value="{{ t.id }}" {% if t.id == p.template_id %}selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></label>
+                    <label>Send at<input class="ui-input" type="datetime-local" name="at" value="{{ p.scheduled_for|date:'Y-m-d\TH:i' }}"></label>
+                    {% if p.kind == 'new' %}<label class="full">Subject B (leave empty for no test){% if p.template %}<small style="font-weight:500;">A: {{ p.template.subject }}</small>{% endif %}<input class="ui-input" name="subject_b" value="{{ p.subject_b }}" maxlength="300"></label>{% endif %}
+                </div></details>
+                <div class="ap-btns">
+                    <button class="ui-btn primary">✓ Approve &amp; schedule</button>
+                    <button class="ui-btn" formaction="{% url 'email_plan_skip' p.id %}" formnovalidate>Skip</button>
+                </div>
+            </form>
+            {% elif p.campaign %}
+            <a class="ui-btn sm" href="{% url 'campaign_detail' p.campaign.id %}">Open campaign report →</a>
+            <span class="ui-muted" style="font-size:12.5px;margin-left:8px;">{{ p.campaign.sent }} sent · {{ p.campaign.opened }} opened · {{ p.campaign.replied }} replied</span>
+            {% elif p.note %}<p class="ui-muted" style="margin:0;font-size:13px;">{{ p.note }}</p>{% endif %}
+        </div>
+        {% empty %}
+        <p class="ui-muted" style="margin:0;font-size:13.5px;">No plan yet. {% if ap.enabled %}The AI plans at 7 AM on {% if ap.skip_weekends %}weekdays{% else %}every day{% endif %}.{% endif %} Click <b>✨ Plan now</b> to see one right away.</p>
+        {% endfor %}
+    </section>
+
+    {% if history %}
+    <section class="ui-card" style="margin-top:16px;">
+        <h3 class="ap-h">🗂 Earlier plans</h3>
+        <div class="ui-table-wrap"><table class="ui-table ap-hist">
+            <thead><tr><th>Day</th><th>Plan</th><th>Status</th><th style="text-align:right">Sent</th><th style="text-align:right">Opened</th><th style="text-align:right">Replied</th></tr></thead>
+            <tbody>{% for p in history %}<tr>
+                <td>{{ p.day|date:'d M' }}</td>
+                <td>{% if p.campaign %}<a href="{% url 'campaign_detail' p.campaign.id %}">{{ p.title }}</a>{% else %}{{ p.title }}{% endif %}</td>
+                <td><span class="ap-pill {{ p.status }}">{{ p.get_status_display }}</span></td>
+                <td style="text-align:right">{{ p.campaign.sent|default:"—" }}</td>
+                <td style="text-align:right">{% if p.campaign %}{{ p.campaign.open_rate }}%{% else %}—{% endif %}</td>
+                <td style="text-align:right">{{ p.campaign.replied|default:"—" }}</td>
+            </tr>{% endfor %}</tbody></table></div>
+    </section>
+    {% endif %}
+</div>
+
+<div>
+    <section class="ui-card ap-set">
+        <h3 class="ap-h">⚙️ Settings</h3>
+        <form method="post" action="{% url 'email_autopilot_save' %}">{% csrf_token %}
+            <label class="row"><input type="checkbox" name="enabled" value="1" {% if ap.enabled %}checked{% endif %}>
+                <span><b>Autopilot on</b><small>Make a plan every morning at 7 AM IST.</small></span></label>
+            <div class="ap-mode" style="margin-top:10px;">
+                <label><input type="radio" name="mode" value="approve" {% if ap.mode == 'approve' %}checked{% endif %}> <b>Ask me first</b><small>You approve each plan. Recommended to start.</small></label>
+                <label><input type="radio" name="mode" value="auto" {% if ap.mode == 'auto' %}checked{% endif %}> <b>Send automatically</b><small>Plans are scheduled without asking.</small></label>
+            </div>
+            <label class="f">Emails per day (max)<input class="ui-input" type="number" name="daily_limit" min="5" max="500" value="{{ ap.daily_limit }}"></label>
+            <label class="f">Send from<select class="ui-select" name="account_id">{% for a in accounts %}<option value="{{ a.id }}" {% if ap.account_id == a.id %}selected{% endif %}>{{ a.email }} ({{ a.daily_limit }}/day)</option>{% endfor %}</select></label>
+            <label class="row"><input type="checkbox" name="followups" value="1" {% if ap.followups %}checked{% endif %}><span><b>Follow-ups</b><small>3 days after a campaign, nudge everyone who hasn't replied (as “Re:”).</small></span></label>
+            <label class="row"><input type="checkbox" name="ab_test" value="1" {% if ap.ab_test %}checked{% endif %}><span><b>Test two subjects</b><small>AI writes a second subject; the better one goes to the rest.</small></span></label>
+            <label class="row"><input type="checkbox" name="personalize" value="1" {% if ap.personalize %}checked{% endif %}><span><b>Personal first line</b><small>AI reads each lead's website and opens with something about them.</small></span></label>
+            <label class="row"><input type="checkbox" name="skip_weekends" value="1" {% if ap.skip_weekends %}checked{% endif %}><span><b>Weekdays only</b><small>Business inboxes are quiet on weekends.</small></span></label>
+            <button class="ui-btn primary" style="width:100%;margin-top:10px;">Save settings</button>
+        </form>
+        <p class="ui-hint" style="margin:12px 0 0;">🛡️ Always on: only safe addresses, never people who replied or unsubscribed, your Gmail daily limit is respected, and the autopilot pauses itself if more than 5% bounce.</p>
+    </section>
+
+    <section class="ui-card ap-see" style="margin-top:16px;">
+        <h3 class="ap-h">🔎 What the AI sees right now</h3>
+        <ul style="margin:0;padding-left:18px;">
+            {% for s in segments %}<li><b>{{ s.label }}</b> — {{ s.why }}</li>{% empty %}<li>No group has 5+ new leads left. Add leads to keep the autopilot busy.</li>{% endfor %}
+            {% if tpl %}<li><b>Template:</b> {{ tpl_why }}</li>{% endif %}
+            <li><b>Send time:</b> {{ best_time.label }} — {{ best_time.why }}</li>
+        </ul>
+    </section>
+</div>
+</div>
+{% endblock %}

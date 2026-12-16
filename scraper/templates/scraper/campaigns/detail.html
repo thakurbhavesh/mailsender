@@ -9,6 +9,10 @@
     .cd-head { display:flex; gap:18px; align-items:flex-start; flex-wrap:wrap; }
     .cd-title { flex:1; min-width:280px; }
     .cd-title h2 { margin:0; font-size:21px; letter-spacing:-.3px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .cd-name { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:0 0 6px; }
+    .cd-name input { font:inherit; font-size:24px; font-weight:800; color:var(--text); background:transparent; border:1.5px dashed transparent; border-radius:10px; padding:2px 8px; margin-left:-9px; min-width:0; width:min(640px, 100%); field-sizing:content; }
+    .cd-name input:hover { border-color:var(--border); }
+    .cd-name input:focus { outline:none; border-color:var(--primary); border-style:solid; background:var(--card); }
     .cd-rename summary { list-style:none; cursor:pointer; font-size:12px; color:var(--text-muted); font-weight:600; }
     .cd-rename summary::-webkit-details-marker { display:none; }
     .cd-rename form { display:flex; gap:6px; margin-top:8px; }
@@ -95,6 +99,10 @@
     .cd-clear { font-weight:700; color:var(--primary); text-decoration:none; }
     .cd-tip { margin:0 0 12px; padding:10px 14px; border-radius:10px; background:rgba(16,185,129,.08); font-size:13px; color:var(--text); }
     .cd-abcard { margin-bottom:16px; }
+    .ai-rev { margin-bottom:16px; border:1.5px solid rgba(99,102,241,.25); background:linear-gradient(180deg, rgba(99,102,241,.06), transparent 120px), var(--card); }
+    .ai-rev-load { display:flex; gap:10px; align-items:center; color:var(--text-muted); font-size:13.5px; }
+    .ai-spin { width:16px; height:16px; border-radius:50%; border:2.5px solid rgba(99,102,241,.25); border-top-color:#6366f1; animation:aispin .8s linear infinite; }
+    @keyframes aispin { to { transform:rotate(360deg); } }
     .cd-ab { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
     @media (max-width:800px) { .cd-ab { grid-template-columns:1fr; } }
     .cd-abv { position:relative; padding:14px 16px; border-radius:14px; border:1.5px solid var(--border); }
@@ -119,12 +127,11 @@
 <section class="ui-card">
     <div class="cd-head">
         <div class="cd-title">
-            <h2>{{ c.name }} <span class="js-st">{% include 'scraper/campaigns/_status.html' %}</span></h2>
-            <details class="cd-rename"><summary>✎ Rename</summary>
-                <form method="post" action="{% url 'campaign_rename' c.id %}">{% csrf_token %}
-                    <input class="ui-input" name="name" value="{{ c.name }}" maxlength="160" aria-label="Campaign name" required>
-                    <button class="ui-btn sm primary">Save</button></form>
-            </details>
+            <form class="cd-name" method="post" action="{% url 'campaign_rename' c.id %}">{% csrf_token %}
+                <input name="name" value="{{ c.name }}" maxlength="160" aria-label="Campaign name — click to rename" title="Click to rename" required>
+                <button class="ui-btn sm primary" hidden>Save</button>
+                <span class="js-st">{% include 'scraper/campaigns/_status.html' %}</span>
+            </form>
             {% if c.parent %}<div class="cd-parent">↩ Follow-up of <a href="{% url 'campaign_detail' c.parent.id %}">{{ c.parent.name }}</a>{% if c.thread_reply %} · sent as a reply in the same conversation{% endif %}</div>{% endif %}
             <div class="cd-facts">
                 <span>👥 <b>{{ c.audience|default:"Hand-picked leads" }}</b></span>
@@ -171,19 +178,23 @@
     <div class="cd-kpi" style="--accent:#e5484d;"><div class="l">Failed</div><div class="v" data-k="failed">{{ c.failed }}</div><div class="s">{{ c.fail_rate }}% of processed · bounces excluded from future sends</div></div>
 </div>
 
+<section class="ui-card ai-rev" id="aiReview" data-url="{% url 'campaign_ai_review' c.id %}">
+    <div class="ai-rev-load"><span class="ai-spin"></span> AI is reviewing this campaign…</div>
+</section>
+
 {% if ab %}
 <section class="ui-card cd-abcard">
     <h3 class="cd-h">🆎 Subject test
         <span class="ui-muted" style="font-weight:500;font-size:12.5px;">
         {% if ab.winner %}Winner chosen — the rest received subject {{ ab.winner }}
         {% elif c.status == 'testing' %}Waiting for opens · winner picked {{ ab.decide_at|date:'d M, h:i A' }} IST
-        {% elif ab.split_only %}Half the list got each subject
+        {% elif ab.split_only %}Half the list got each subject{% if ab.too_close %} · <b style="color:var(--text);">too close to call</b> — the gap is too small to trust; test again on a bigger list{% endif %}
         {% else %}Test group is being sent{% endif %}</span></h3>
     <div class="cd-ab">
         {% for v in ab.variants %}
         <div class="cd-abv {% if ab.winner == v.key or ab.leader == v.key %}win{% endif %}">
             <span class="tag">{{ v.key }}</span>
-            <div class="sub">“{{ v.subject }}”</div>
+            <div class="sub">“{{ v.shown|default:v.subject }}”</div>{% if v.shown and v.shown != v.subject %}<div class="ui-muted" style="font-size:11.5px;margin:-4px 0 6px;">Template: {{ v.subject }}</div>{% endif %}
             <div class="nums"><b>{{ v.rate }}%</b> opened <span>· {{ v.opened }} of {{ v.sent }}{% if v.replied %} · {{ v.replied }} replied{% endif %}</span></div>
             <div class="bar"><i style="width:{{ v.rate }}%"></i></div>
             {% if ab.winner == v.key %}<div class="badge">🏆 Winner</div>{% elif ab.leader == v.key %}<div class="badge">🏆 Did better</div>{% endif %}
@@ -383,4 +394,40 @@
 })();
 </script>
 {% include 'scraper/campaigns/_live.html' %}
+
+<script>
+(function () {
+    const nameForm = document.querySelector('.cd-name');
+    if (nameForm) {
+        const inp = nameForm.querySelector('input[name=name]'), btn = nameForm.querySelector('button');
+        const orig = inp.value;
+        inp.addEventListener('input', () => { btn.hidden = inp.value.trim() === orig || !inp.value.trim(); });
+        inp.addEventListener('keydown', e => { if (e.key === 'Escape') { inp.value = orig; btn.hidden = true; inp.blur(); } });
+    }
+    const box = document.getElementById('aiReview');
+    if (!box) return;
+    const csrf = () => (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value;
+    async function load(refresh) {
+        if (refresh) box.innerHTML = '<div class="ai-rev-load"><span class="ai-spin"></span> Re-reading the latest numbers…</div>';
+        try {
+            const r = await fetch(box.dataset.url, refresh ? { method: 'POST', headers: { 'X-CSRFToken': csrf() } } : {});
+            const d = await r.json();
+            box.innerHTML = d.html;
+        } catch (_) {
+            box.innerHTML = '<div class="ai-rev-load">The AI review could not load. <button type="button" class="ui-btn sm" data-ai-refresh>Try again</button></div>';
+        }
+    }
+    box.addEventListener('click', e => {
+        if (e.target.closest('[data-ai-refresh]')) { load(true); return; }
+        const seg = e.target.closest('[data-segment]');
+        if (seg) {
+            const dlg = document.getElementById('fuDlg');
+            const radio = dlg && dlg.querySelector(`input[name=segment][value="${seg.dataset.segment}"]`);
+            if (radio && !radio.disabled) radio.checked = true;
+            if (dlg) { dlg.showModal(); radio && radio.dispatchEvent(new Event('change', { bubbles: true })); }
+        }
+    });
+    load(false);
+})();
+</script>
 {% endblock %}

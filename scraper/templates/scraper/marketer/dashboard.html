@@ -197,6 +197,37 @@
 </div>
 {% endwith %}
 
+<style>
+    .db-brief { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr); gap:0; border-radius:16px; border:1.5px solid rgba(99,102,241,.25); background:var(--card); margin-bottom:16px; overflow:hidden; }
+    @media (max-width:1000px) { .db-brief { grid-template-columns:1fr; } }
+    .db-brief > div { padding:14px 18px; border-right:1px solid var(--border); min-width:0; }
+    .db-brief > div:last-child { border-right:0; }
+    .db-brief h4 { margin:0 0 8px; font-size:12px; text-transform:uppercase; letter-spacing:.3px; color:var(--text-muted); }
+    .db-brief .big { font-size:13.5px; line-height:1.6; } .db-brief .big b { font-size:17px; }
+    .db-brief .pl { display:flex; justify-content:space-between; gap:8px; align-items:center; font-size:13px; margin-bottom:6px; }
+    .db-brief .pl span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+    .db-brief form { margin:0; display:inline; }
+</style>
+<div class="db-brief" aria-label="Daily AI brief">
+    <div><h4>☀️ Yesterday</h4>
+        <div class="big"><b>{{ brief.yesterday.sent }}</b> sent · <b>{{ brief.yesterday.opened }}</b> opened · <b>{{ brief.yesterday.replied }}</b> replied</div></div>
+    <div><h4>🤖 AI plan</h4>
+        {% for p in brief.plans %}
+        <div class="pl"><span>{% if p.kind == 'followup' %}↩ {% endif %}<b>{{ p.count }}</b> · {{ p.title }} · {{ p.scheduled_for|date:'D h:i A' }}</span>
+            {% if p.status == 'pending' %}<form method="post" action="{% url 'email_plan_approve' p.id %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="ui-btn sm primary">Approve</button></form>
+            {% elif p.campaign %}<a class="ui-btn sm" href="{% url 'campaign_detail' p.campaign.id %}">{{ p.get_status_display }}</a>
+            {% else %}<span class="ui-muted" style="font-size:12px;">{{ p.get_status_display }}</span>{% endif %}</div>
+        {% empty %}
+        <div class="pl"><span class="ui-muted">{% if brief.ap.enabled %}Plan arrives at 7 AM on {% if brief.ap.skip_weekends %}weekdays{% else %}every day{% endif %}.{% else %}Let AI pick leads, template and time for you.{% endif %}</span>
+            <a class="ui-btn sm primary" href="{% url 'email_autopilot' %}">{% if brief.ap.enabled %}Open{% else %}Campaign with AI{% endif %}</a></div>
+        {% endfor %}
+        {% if brief.plans %}<a href="{% url 'email_autopilot' %}" style="font-size:12.5px;font-weight:700;">Review details →</a>{% endif %}
+    </div>
+    <div><h4>💬 Waiting for you</h4>
+        {% if brief.waiting_replies %}<div class="big"><b>{{ brief.waiting_replies }}</b> interested repl{{ brief.waiting_replies|pluralize:"y,ies" }} · <a href="{% url 'email_history' %}?status=replied&range=30">answer now →</a></div>
+        {% else %}<div class="big ui-muted" style="font-size:13px;">No replies waiting. Answers are drafted by AI when they arrive.</div>{% endif %}</div>
+</div>
+
 {% if weekly and weekly.data.tips %}
 <style>
     .db-week { display:flex; gap:16px; align-items:center; padding:14px 18px; border-radius:16px; margin-bottom:16px; color:#fff; background:linear-gradient(135deg,#6366f1,#4338ca); }

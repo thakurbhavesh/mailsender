@@ -419,6 +419,8 @@ class Campaign(models.Model):
     ab_wait_hours = models.PositiveSmallIntegerField(default=4)
     ab_decide_at = models.DateTimeField(null=True, blank=True)
     ab_winner = models.CharField(max_length=1, blank=True, default='')
+    # AI review of the results (cached; refreshed on demand)
+    ai_analysis = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ['-created_at']
@@ -1213,3 +1215,54 @@ class TrackHit(models.Model):
 
     class Meta:
         ordering = ['-at']
+
+
+class Autopilot(models.Model):
+    """"Campaign with AI": one settings row. AI plans a campaign every weekday; you approve, or it sends itself."""
+    MODES = [('approve', 'Ask me first'), ('auto', 'Send automatically')]
+    enabled = models.BooleanField(default=False)
+    mode = models.CharField(max_length=10, choices=MODES, default='approve')
+    daily_limit = models.PositiveIntegerField(default=50)
+    account = models.ForeignKey('EmailAccount', on_delete=models.SET_NULL, null=True, blank=True)
+    personalize = models.BooleanField(default=True)
+    ab_test = models.BooleanField(default=True)
+    followups = models.BooleanField(default=True)
+    skip_weekends = models.BooleanField(default=True)
+    paused_reason = models.CharField(max_length=300, blank=True, default='')
+    resumed_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @classmethod
+    def get(cls):
+        return cls.objects.order_by('id').first() or cls.objects.create()
+
+
+class AutopilotPlan(models.Model):
+    """One campaign the AI wants to send on a given day."""
+    STATUS = [('pending', 'Waiting for your approval'), ('approved', 'Approved'), ('skipped', 'Skipped'),
+              ('expired', 'Expired'), ('failed', 'Could not start')]
+    day = models.DateField(db_index=True)
+    kind = models.CharField(max_length=10, choices=[('new', 'New leads'), ('followup', 'Follow-up')], default='new')
+    status = models.CharField(max_length=10, choices=STATUS, default='pending', db_index=True)
+    title = models.CharField(max_length=160)
+    audience = models.CharField(max_length=300, blank=True, default='')
+    why = models.JSONField(default=list, blank=True)
+    filters = models.JSONField(default=dict, blank=True)
+    place_ids = models.JSONField(default=list)
+    template = models.ForeignKey('EmailTemplate', on_delete=models.SET_NULL, null=True, blank=True)
+    subject_b = models.CharField(max_length=300, blank=True, default='')
+    personalize = models.BooleanField(default=True)
+    parent = models.ForeignKey(Campaign, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    scheduled_for = models.DateTimeField()
+    campaign = models.ForeignKey(Campaign, on_delete=models.SET_NULL, null=True, blank=True, related_name='plans')
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    note = models.CharField(max_length=300, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-day', 'kind', '-id']
+
+    @property
+    def count(self):
+        return len(self.place_ids or [])

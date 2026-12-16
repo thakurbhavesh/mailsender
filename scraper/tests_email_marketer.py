@@ -990,3 +990,125 @@ class ScannerDetectionTests(TestCase):
         self.assertEqual((clk.clicked_count, clk.bot_hits), (0, 1))
         self.assertEqual((mpp.opened_count, mpp.bot_hits), (0, 2))
         self.assertEqual((real.opened_count, real.clicked_count), (1, 1))
+
+
+@override_settings(ALLOWED_HOSTS=['testserver'])
+class CampaignAIAutopilotTests(TestCase):
+    """AI review on the campaign report, and Campaign with AI (autopilot). AI calls are mocked off."""
+    def setUp(self):
+        from unittest import mock
+        from .models import Campaign, EmailAccount
+        for target in ('scraper.ai_service._generate', 'scraper.ai_features._generate'):
+            p = mock.patch(target, return_value=('', 'no ai', None)); p.start(); self.addCleanup(p.stop)
+        self.user = User.objects.create_user('ap', password='x')
+        CallerProfile.objects.create(user=self.user, role='email_marketer')
+        self.client.force_login(self.user)
+        job = ScrapeJob.objects.create(search_term='t')
+        CategoryGroup.objects.create(raw='Software company', group='Software & IT')
+        CategoryGroup.objects.create(raw='Bakery', group='Food & Hospitality')
+        mk = lambda i, cat, city: Place.objects.create(job=job, unique_key=f'p{cat[:3]}{i}', name=f'{cat} {i}',
+                                                       email=f'p{i}@{cat[:3].lower()}{i}.test', category=cat,
+                                                       address=f'Main Road, {city}, Maharashtra 411001')
+        self.old = [mk(i, 'Software company', 'Pune') for i in range(12)]
+        self.fresh_sw = [mk(i, 'Software company', 'Pune' if i % 2 else 'Nagpur') for i in range(20, 32)]
+        self.fresh_food = [mk(i, 'Bakery', 'Pune') for i in range(40, 46)]
+        self.acc = EmailAccount.objects.create(name='S', email='s@example.com', app_password='x' * 16, daily_limit=400)
+        self.tpl = EmailTemplate.objects.create(name='Intro', subject='Hello {{short_name}}', body_html='<p>Hi</p>')
+        self.fu = EmailTemplate.objects.create(name='Follow-up nudge', subject='Quick follow-up', body_html='<p>x</p>')
+        now = timezone.now()
+        self.c = Campaign.objects.create(name='Wave 1', account=self.acc, template=self.tpl, status='sent',
+                                         place_ids=[p.id for p in self.old], started_at=now - timezone.timedelta(days=4),
+                                         finished_at=now - timezone.timedelta(days=4), subject_a='Hello {{short_name}}',
+                                         subject_b='Quick idea', ab_test_count=12)
+        for i, p in enumerate(self.old):
+            EmailLog.objects.create(campaign=self.c, place=p, account=self.acc, to_email=p.email, subject='s',
+                                    body_html='b', status='sent', template=self.tpl, variant='AB'[i % 2],
+                                    sent_at=now - timezone.timedelta(days=4), opened_count=1 if i < 4 else 0)
+
+    def test_ab_verdict_needs_real_difference(self):
+        from .campaign_ai import ab_verdict
+        self.assertEqual(ab_verdict(18, 0, 19, 1), '')          # the 0 vs 1 case: too close to call
+        self.assertEqual(ab_verdict(50, 5, 50, 15), 'B')
+        r = self.client.get(f'/email/campaigns/{self.c.id}/')
+        self.assertTrue(r.context['ab']['too_close'])
+        self.assertContains(r, 'too close to call')
+
+    def test_review_card_and_actions(self):
+        r = self.client.get(f'/email/campaigns/{self.c.id}/ai/')
+        html = r.json()['html']
+        self.assertIn('What worked', html)
+        self.assertIn('Follow up with 4 who opened', html)
+        self.assertIn('Campaign with AI', html)
+        self.c.refresh_from_db()
+        self.assertEqual(self.c.ai_analysis['facts']['opened'], 4)
+        self.assertEqual(self.client.post(f'/email/campaigns/{self.c.id}/ai/').status_code, 200)
+
+    def test_improved_template_creates_a_draft_to_review(self):
+        from unittest import mock
+        with mock.patch('scraper.ai_service._generate',
+                        return_value=('SUBJECT: Better subject\nBODY:\n<p>Hi {{short_name}}</p>', None, None)):
+            r = self.client.post(f'/email/campaigns/{self.c.id}/ai/template/')
+        t = EmailTemplate.objects.get(name='Intro · AI v2')
+        self.assertEqual((t.subject, t.body_html), ('Better subject', '<p>Hi {{short_name}}</p>'))
+        self.assertRedirects(r, f'/email/templates/{t.id}/', fetch_redirect_response=False)
+
+    def test_plan_picks_best_segment_followup_and_waits_for_approval(self):
+        from unittest import mock
+        from .models import Autopilot, AutopilotPlan, Notification
+        ap = Autopilot.get(); ap.account = self.acc; ap.enabled = True; ap.daily_limit = 30; ap.save()
+        with mock.patch('scraper.ai_service.subject_ideas', return_value=(['A sharper subject'], None)):
+            r = self.client.post('/email/autopilot/plan/')
+        self.assertEqual(r.status_code, 302)
+        plans = {p.kind: p for p in AutopilotPlan.objects.all()}
+        fu, new = plans['followup'], plans['new']
+        self.assertEqual((fu.parent_id, fu.template_id, fu.status), (self.c.id, self.fu.id, 'pending'))
+        self.assertEqual(fu.count, 12)
+        # Software & IT has proven opens (33%), so it beats the untested bakery group.
+        self.assertTrue(set(new.place_ids) <= {p.id for p in self.fresh_sw})
+        self.assertEqual(new.count, 12)
+        self.assertEqual(new.subject_b, 'A sharper subject')
+        self.assertTrue(Notification.objects.filter(user=self.user, title__startswith='AI plan ready').exists())
+        page = self.client.get('/email/autopilot/')
+        self.assertContains(page, 'Approve &amp; schedule')
+        self.assertGreaterEqual(timezone.localtime(new.scheduled_for).hour, 9)
+        with mock.patch('scraper.email_service.start_campaign'):
+            self.client.post(f'/email/autopilot/plans/{new.id}/approve/', {'name': 'My AI run', 'template_id': self.tpl.id})
+        new.refresh_from_db()
+        self.assertEqual((new.status, new.campaign.name, new.campaign.subject_b), ('approved', 'My AI run', 'A sharper subject'))
+        self.assertTrue(new.campaign.personalize)
+        self.client.post(f'/email/autopilot/plans/{fu.id}/skip/')
+        fu.refresh_from_db(); self.assertEqual(fu.status, 'skipped')
+        self.assertContains(self.client.get('/email/dashboard/'), "AI plan")
+
+    def test_auto_mode_schedules_and_bounce_pause(self):
+        from unittest import mock
+        from .autopilot import plan_day, tick
+        from .models import Autopilot, AutopilotPlan
+        ap = Autopilot.get(); ap.account = self.acc; ap.enabled = True; ap.mode = 'auto'; ap.ab_test = False
+        ap.followups = False; ap.save()
+        with mock.patch('scraper.email_service.start_campaign'):
+            plans = plan_day()
+        self.assertEqual([p.status for p in plans], ['approved'])
+        self.assertIsNotNone(plans[0].campaign)
+        # Too many AI-sent emails bounce → no new plans, with a reason shown.
+        for i in range(20):
+            EmailLog.objects.create(campaign=plans[0].campaign, to_email=f'b{i}@x.test', subject='s', body_html='b',
+                                    status='failed' if i < 3 else 'sent')
+        AutopilotPlan.objects.update(day=timezone.localdate() - timezone.timedelta(days=1))
+        self.assertEqual(plan_day(), [])
+        ap.refresh_from_db()
+        self.assertIn('bounced', ap.paused_reason)
+        # The timer does nothing before 7 AM IST.
+        early = timezone.make_aware(timezone.datetime(2026, 12, 16, 5, 0))
+        self.assertEqual(tick(early), [])
+
+    def test_ai_review_cannot_crown_a_subject_in_a_tiny_test(self):
+        import json
+        from unittest import mock
+        from .campaign_ai import analyze
+        reply = json.dumps({'summary': 'Okay start.', 'good': ['Subject line B performed twice as well (2/6).', 'Clean list.'],
+                            'improve': ['Send on weekdays.']})
+        with mock.patch('scraper.ai_service._generate', return_value=(reply, None, None)):
+            r = analyze(self.c, refresh=True)
+        self.assertEqual(r['good'], ['Clean list.'])
+        self.assertIn('too close to call', r['improve'][0])

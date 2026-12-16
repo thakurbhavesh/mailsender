@@ -193,9 +193,11 @@ def email_dashboard(request):
     hour = timezone.localtime().hour
     greeting = 'Good Morning' if hour < 12 else 'Good Afternoon' if hour < 17 else 'Good Evening'
 
+    from .autopilot import daily_brief
     from .models import WeeklyReport
     return render(request, 'scraper/marketer/dashboard.html', {
         'weekly': WeeklyReport.objects.first(),
+        'brief': daily_brief(),
         'greeting': greeting, 'name': name,
         'range_key': range_key, 'range_label': label, 'ranges': RANGES,
         'date_from': timezone.localtime(start, tz).date().isoformat(),

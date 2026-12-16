@@ -1,0 +1,43 @@
+<style>
+    .ar-head { display:flex; align-items:flex-start; gap:12px; justify-content:space-between; margin-bottom:12px; }
+    .ar-head h3 { margin:0; font-size:15.5px; font-weight:800; display:flex; gap:8px; align-items:center; }
+    .ar-sum { margin:6px 0 0; font-size:14px; line-height:1.55; color:var(--text); max-width:900px; }
+    .ar-meta { font-size:11.5px; color:var(--text-muted); white-space:nowrap; display:flex; gap:8px; align-items:center; }
+    .ar-cols { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px; }
+    @media (max-width:900px) { .ar-cols { grid-template-columns:1fr; } }
+    .ar-col { padding:12px 14px; border-radius:12px; background:var(--code-bg); }
+    .ar-col h4 { margin:0 0 8px; font-size:12.5px; text-transform:uppercase; letter-spacing:.3px; }
+    .ar-col.good h4 { color:#059669; } .ar-col.bad h4 { color:#b45309; }
+    .ar-col ul { margin:0; padding-left:18px; display:grid; gap:6px; font-size:13.5px; line-height:1.5; }
+    .ar-col p { margin:0; font-size:13px; color:var(--text-muted); }
+    .ar-acts { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:10px; }
+    .ar-act { display:flex; flex-direction:column; gap:6px; padding:12px 14px; border-radius:12px; border:1px solid var(--border); background:var(--card); }
+    .ar-act b { font-size:13.5px; } .ar-act small { color:var(--text-muted); font-size:12.5px; line-height:1.45; flex:1; }
+    .ar-act .ui-btn { align-self:flex-start; margin-top:4px; }
+    .ar-act form { margin:0; }
+</style>
+<div class="ar-head">
+    <div>
+        <h3>✨ AI review</h3>
+        <p class="ar-sum">{{ r.summary }}</p>
+    </div>
+    <div class="ar-meta">{% if not r.ai %}<span title="AI was not available, so this is based on the numbers alone">Based on the numbers</span> · {% endif %}<button type="button" class="ui-btn sm" data-ai-refresh title="Read the latest numbers again">↻ Refresh</button></div>
+</div>
+<div class="ar-cols">
+    <div class="ar-col good"><h4>What worked</h4>
+        {% if r.good %}<ul>{% for g in r.good %}<li>{{ g }}</li>{% endfor %}</ul>{% else %}<p>Not enough results yet to say.</p>{% endif %}</div>
+    <div class="ar-col bad"><h4>What to improve</h4>
+        {% if r.improve %}<ul>{% for g in r.improve %}<li>{{ g }}</li>{% endfor %}</ul>{% else %}<p>Nothing stands out — keep this setup.</p>{% endif %}</div>
+</div>
+<h4 style="margin:0 0 8px;font-size:12.5px;text-transform:uppercase;letter-spacing:.3px;color:var(--text-muted);">Next steps — one click</h4>
+<div class="ar-acts">
+    {% for a in r.actions %}
+    <div class="ar-act">
+        <b>{{ a.icon }} {{ a.title }}</b>
+        <small>{{ a.detail }}</small>
+        {% if a.segment %}<button type="button" class="ui-btn sm primary" data-segment="{{ a.segment }}">{{ a.button }}</button>
+        {% elif a.key == 'new_template' %}<form method="post" action="{% url 'campaign_ai_template' c.id %}" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Writing…';">{% csrf_token %}<button class="ui-btn sm primary">{{ a.button }}</button></form>
+        {% elif a.url %}<a class="ui-btn sm {% if a.key == 'autopilot' %}primary{% endif %}" href="{{ a.url }}">{{ a.button }}</a>{% endif %}
+    </div>
+    {% endfor %}
+</div>
