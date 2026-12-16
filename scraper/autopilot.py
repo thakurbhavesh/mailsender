@@ -70,6 +70,8 @@ def best_segments(limit=3):
         else:
             score = avg * 0.9 + 0.5          # untested: slightly below the proven average, so winners stay first
             why = f'Not tried enough yet ({sent} sent) — worth testing; {n} leads not emailed yet.'
+        if g.strip().lower() in ('other', 'others', 'uncategorized', 'misc', 'miscellaneous'):
+            score -= 1000                    # a mixed bag: only when nothing better is left
         cat = f'g:{g}' if CategoryGroup.objects.filter(group=g).exists() else f'c:{g}'
         out.append({'group': g, 'label': g, 'fresh': n, 'score': score, 'why': why,
                     'filters': {'cat': cat, 'mailed': 'new'}})
